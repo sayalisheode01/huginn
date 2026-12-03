@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Huginn prototype: get up to speed on what just happened in AI with a short, cited, swipeable path.">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>Huginn</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+</head>
+<body>
+<style>
+/* Layout: phone-first app. Home = ask screen. Path = vertical snap feed + bottom dock (suggested questions + chat). Answers open over the feed without moving your place. */
+:root{
+  --bg:#F2F3F8; --surface:#FFFFFF; --ink:#151A2B; --muted:#596079; --line:#D9DCE8;
+  --accent:#3B4CCF; --accent-ink:#FFFFFF; --accent-soft:#E7E9FB; --primary:#1D7656; --primary-soft:#DDF1E8;
+  --display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0D1020; --surface:#161A2D; --ink:#E9EBF5; --muted:#9BA2BE; --line:#2A3052;
+  --accent:#8F9DFF; --accent-ink:#0D1020; --accent-soft:#232A55; --primary:#62D2A6; --primary-soft:#143A2D; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0D1020; --surface:#161A2D; --ink:#E9EBF5; --muted:#9BA2BE; --line:#2A3052;
+  --accent:#8F9DFF; --accent-ink:#0D1020; --accent-soft:#232A55; --primary:#62D2A6; --primary-soft:#143A2D; color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5;overflow:hidden}
+.app{height:100%;max-width:460px;margin:0 auto;background:var(--bg);position:relative}
+@media (min-width:700px){.app{border-left:1px solid var(--line);border-right:1px solid var(--line)}}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.screen{height:100%}
+button{font-family:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mark{font-family:var(--display);font-weight:700;font-size:20px;letter-spacing:-.01em;display:flex;align-items:center;gap:6px}
+.mark svg{width:20px;height:20px;fill:var(--ink)}
+.badge{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:2px 6px;white-space:nowrap}
+.bar{display:flex;align-items:center;gap:10px}
+.spacer{flex:1}
+.ghost{font:500 13px var(--body);color:var(--accent);background:none;border:0;padding:6px 4px;cursor:pointer}
+
+/* Home */
+.home{display:flex;flex-direction:column;gap:22px;padding-block:18px 24px;overflow-y:auto}
+.home h1{font-family:var(--display);font-weight:700;font-size:clamp(28px,8vw,34px);line-height:1.08;letter-spacing:-.02em;margin:18px 0 0;text-wrap:balance}
+.home .sub{color:var(--muted);margin:0;max-width:34ch}
+.askbox{display:grid;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px}
+.askbox:focus-within{border-color:var(--accent)}
+.askbox textarea::placeholder{color:var(--muted);font-weight:400}
+.askbox textarea{font:500 16px/1.4 var(--body);color:var(--ink);background:transparent;border:0;resize:none;min-height:72px;outline:none}
+.askbox .row{display:flex;align-items:center;gap:8px}
+.go{font:600 15px var(--body);background:var(--accent);color:var(--accent-ink);border:0;border-radius:10px;padding:10px 16px;cursor:pointer}
+.label{font:500 11px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0}
+.topics{display:grid;gap:8px}
+.topic{display:grid;gap:3px;text-align:left;font:500 14px var(--body);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer}
+.topic .when{font:400 11px var(--mono);color:var(--muted);white-space:nowrap}
+.homenote{font-size:12px;color:var(--muted);margin:auto 0 0}
+.topic .tt{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.topic .why{font:400 11px var(--mono);color:var(--muted)}
+.topic .why b{font-weight:500;color:var(--primary)}
+.settings{overflow-y:auto;padding-block:14px 24px;display:flex;flex-direction:column;gap:20px}
+.settings h2{font-family:var(--display);font-size:24px;line-height:1.15;margin:4px 0 0}
+fieldset{border:0;margin:0;padding:0;display:grid;gap:8px;min-width:0}
+legend{font:500 11px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:0;margin-bottom:8px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{position:relative}
+.opt input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.opt span{display:inline-block;font:500 14px var(--body);border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:7px 13px}
+.opt input:checked+span{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.opt input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.rank{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px;display:grid;gap:6px}
+.rank ol{margin:0;padding-left:18px;display:grid;gap:4px}
+
+/* Path */
+.path{display:grid;grid-template-rows:auto 1fr auto}
+header{padding-block:10px 8px;border-bottom:1px solid var(--line);background:var(--surface);display:grid;gap:8px}
+.q{font-size:13px;color:var(--muted);line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.q b{color:var(--ink);font-weight:600}
+.progress{display:flex;gap:4px}
+.progress span{flex:1;height:3px;border-radius:2px;background:var(--line);transition:background .2s}
+.progress span.on{background:var(--accent)}
+.stage{position:relative;min-height:0}
+.feed{height:100%;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain}
+.card{height:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow-y:auto;padding-block:18px 16px;display:flex;flex-direction:column;gap:14px}
+.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.eyebrow .n{color:var(--muted)}
+.take{font-family:var(--mono);font-size:10px;color:var(--muted);border:1px dashed var(--line);border-radius:4px;padding:1px 6px;text-transform:none;letter-spacing:0}
+.lede{font-family:var(--display);font-weight:700;font-size:clamp(21px,5.8vw,25px);line-height:1.15;letter-spacing:-.015em;text-wrap:balance;margin:0}
+ul.pts{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+ul.pts li{display:grid;gap:5px;padding-left:14px;position:relative}
+ul.pts li::before{content:"";position:absolute;left:0;top:.62em;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.srcs{display:flex;flex-wrap:wrap;gap:6px}
+.src{font-family:var(--mono);font-size:11px;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:1px 8px;display:inline-flex;gap:5px;align-items:center;background:var(--surface)}
+.src.p{color:var(--primary);border-color:var(--primary);background:var(--primary-soft)}
+.src .k{opacity:.7}
+.hint{margin-top:auto;align-self:center;font:500 12px var(--mono);color:var(--muted);display:flex;gap:6px;align-items:center}
+.hint i{font-style:normal;display:inline-block;animation:nudge 1.6s ease-in-out infinite}
+@keyframes nudge{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.recap{margin:0;padding-left:20px;display:grid;gap:10px}
+.recap li::marker{font-family:var(--mono);color:var(--accent)}
+.fb{display:flex;gap:8px;flex-wrap:wrap}
+.btn{font:600 14px var(--body);border-radius:10px;padding:9px 14px;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.btn.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.note{font-size:12px;color:var(--muted);margin:0}
+
+/* Dock */
+.dock{background:var(--surface);border-top:1px solid var(--line);padding-block:8px 10px;display:grid;gap:8px}
+.sugg{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1 * max(16px,env(safe-area-inset-left,0px)));padding-inline:max(16px,env(safe-area-inset-left,0px))}
+.sugg::-webkit-scrollbar{display:none}
+.chip{flex:none;font:500 13px var(--body);background:var(--accent-soft);color:var(--ink);border:0;border-radius:999px;padding:7px 12px;cursor:pointer;white-space:nowrap}
+.chat{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:4px 4px 4px 12px}
+.chat input{flex:1;min-width:0;font:400 15px var(--body);color:var(--ink);background:transparent;border:0;outline:none;padding:6px 0}
+.send{font:600 13px var(--body);background:var(--accent);color:var(--accent-ink);border:0;border-radius:9px;padding:8px 12px;cursor:pointer}
+
+/* Answer panel: covers the feed, keeps your place underneath */
+.answer{position:absolute;inset:0;background:var(--surface);overflow-y:auto;padding-block:16px 20px;display:flex;flex-direction:column;gap:12px;z-index:3;animation:rise .2s ease-out}
+@keyframes rise{from{transform:translateY(12px);opacity:.6}to{transform:none;opacity:1}}
+.answer .yourq{font-family:var(--display);font-weight:700;font-size:20px;line-height:1.2;margin:0}
+.answer .body{font-size:15px}
+.back{align-self:flex-start;font:600 14px var(--body);color:var(--accent);background:var(--accent-soft);border:0;border-radius:10px;padding:9px 14px;cursor:pointer;margin-top:4px}
+
+/* Sources sheet */
+.sheet{position:absolute;inset:0;background:rgba(10,12,24,.45);display:flex;align-items:flex-end;z-index:20}
+.sheet .in{background:var(--surface);width:100%;max-height:80%;overflow-y:auto;border-radius:16px 16px 0 0;padding-block:18px 18px;display:grid;gap:12px}
+.sheet h3{margin:0;font-family:var(--display);font-size:20px}
+.slist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.slist li{display:grid;grid-template-columns:28px 1fr;gap:8px;font-size:14px;min-width:0}
+.slist .num{font-family:var(--mono);color:var(--muted)}
+.slist a{color:var(--ink);word-break:break-word}
+.tag{font-family:var(--mono);font-size:10px;padding:1px 6px;border-radius:4px;margin-left:6px;white-space:nowrap}
+.tag.p{background:var(--primary-soft);color:var(--primary)}
+.tag.c{background:var(--bg);color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important;transition:none!important}}
+</style>
+
+<div class="app">
+  <!-- Home: the ask screen -->
+  <section class="screen home gut" id="home">
+    <div class="bar">
+      <div class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15c3-1 5-3 6-6 1-3 4-5 7-5 2 0 4 1 5 3l-3 1c1 2 1 5-1 7-2 3-6 4-10 4l-4 2 1-3-2-1 1-2z"/></svg>Huginn</div>
+      <span class="badge">Prototype</span>
+    </div>
+    <div>
+      <h1>What do you want to get up to speed on?</h1>
+      <p class="sub">Ask about something that just happened in AI. Get a short, cited path you can swipe through in a few minutes.</p>
+    </div>
+    <div class="askbox">
+      <label for="homeQ" class="label">Type your question</label>
+      <textarea id="homeQ" rows="3" placeholder="e.g. What did Anthropic just release, and how does it compare with OpenAI?"></textarea>
+      <div class="row"><span class="note" id="homeMsg">Or tap a recent topic below</span><span class="spacer"></span><button class="go" id="start" type="button">Catch me up</button></div>
+    </div>
+    <div class="topics">
+      <div class="bar"><p class="label">Just happened · for you</p><span class="spacer"></span><button class="ghost" id="setBtn" type="button">Customize</button></div>
+      <p class="note" id="filtSum"></p>
+      <div class="topics" id="topicList"></div>
+      <p class="note" id="topicMsg" hidden></p>
+    </div>
+    <div class="topics" id="recentBox" hidden>
+      <div class="bar"><p class="label">Recent</p><span class="spacer"></span><button class="ghost" id="clearHist" type="button">Clear history</button></div>
+      <div class="topics" id="recentList"></div>
+      <p class="note">Saved on this device only. Pick up where you left off.</p>
+    </div>
+    <p class="homenote">Prototype: topics are a hand-collected sample as of 23 Nov 2026, ranked live by your settings. Only the Fable 5.2 path is built.</p>
+  </section>
+
+  <!-- Settings for Just happened -->
+  <section class="screen settings gut" id="settings" hidden>
+    <div class="bar"><button class="ghost" id="setBack" type="button">← Back</button><span class="spacer"></span><span class="badge">Saved on this device</span></div>
+    <h2>Personalize “Just happened”</h2>
+    <form id="setForm">
+      <fieldset><legend>Companies to follow</legend><div class="opts">
+        <label class="opt"><input type="checkbox" name="co" value="Anthropic"><span>Anthropic</span></label>
+        <label class="opt"><input type="checkbox" name="co" value="OpenAI"><span>OpenAI</span></label>
+        <label class="opt"><input type="checkbox" name="co" value="Google"><span>Google</span></label>
+        <label class="opt"><input type="checkbox" name="co" value="Open models"><span>Open models</span></label>
+      </div></fieldset>
+      <br>
+      <fieldset><legend>Kinds of news</legend><div class="opts">
+        <label class="opt"><input type="checkbox" name="ty" value="Models"><span>Model releases</span></label>
+        <label class="opt"><input type="checkbox" name="ty" value="Products"><span>Products &amp; features</span></label>
+        <label class="opt"><input type="checkbox" name="ty" value="Safety"><span>Safety &amp; security</span></label>
+        <label class="opt"><input type="checkbox" name="ty" value="Media"><span>Images &amp; media</span></label>
+      </div></fieldset>
+      <br>
+      <fieldset><legend>Sources</legend><div class="opts">
+        <label class="opt"><input type="radio" name="src" value="primary"><span>Company sources only</span></label>
+        <label class="opt"><input type="radio" name="src" value="mixed"><span>Plus trusted coverage</span></label>
+      </div></fieldset>
+      <br>
+      <fieldset><legend>How far back</legend><div class="opts">
+        <label class="opt"><input type="radio" name="win" value="7"><span>7 days</span></label>
+        <label class="opt"><input type="radio" name="win" value="30"><span>30 days</span></label>
+        <label class="opt"><input type="radio" name="win" value="60"><span>60 days</span></label>
+      </div></fieldset>
+      <br>
+      <fieldset><legend>Your level</legend><div class="opts">
+        <label class="opt"><input type="radio" name="lvl" value="new"><span>New to AI</span></label>
+        <label class="opt"><input type="radio" name="lvl" value="mid"><span>Mid-level PM</span></label>
+        <label class="opt"><input type="radio" name="lvl" value="tech"><span>Technical PM</span></label>
+      </div><p class="note">Changes how paths are written. Takes effect in v1.</p></fieldset>
+    </form>
+    <div class="rank"><strong>How topics are ranked</strong>
+      <ol><li>Importance: a major model release outranks a minor update.</li><li>Freshness: newer ranks higher within your time window.</li><li>Source: company announcements rank above coverage.</li></ol>
+      <p class="note">Each topic shows why it's on your list.</p></div>
+    <button class="go" id="setDone" type="button">Show my topics</button>
+  </section>
+
+  <!-- Path -->
+  <section class="screen path" id="path" hidden>
+    <header class="gut">
+      <div class="bar">
+        <button class="ghost" id="homeBtn" type="button">← New question</button>
+        <span class="spacer"></span>
+        <button class="ghost" id="srcBtn" type="button">Sources</button>
+      </div>
+      <div class="q"><b>What did Anthropic just release, and how does it compare with its other models and OpenAI's?</b></div>
+      <div class="progress" id="prog" aria-hidden="true"></div>
+    </header>
+    <div class="stage">
+      <main class="feed" id="feed" aria-label="Learning path"></main>
+      <section class="answer gut" id="answer" hidden aria-live="polite"></section>
+      <div class="sheet" id="sheet" hidden>
+        <div class="in gut" role="dialog" aria-modal="true" aria-labelledby="sh">
+          <div class="bar"><h3 id="sh">Sources</h3><span class="spacer"></span><button class="ghost" id="closeSheet" type="button">Close</button></div>
+          <p class="note">Primary = the company's own announcement or docs. Coverage = press or third-party write-ups. All checked 23 Nov 2026.</p>
+          <ol class="slist" id="slist"></ol>
+        </div>
+      </div>
+    </div>
+    <div class="dock gut">
+      <div class="sugg" id="sugg" aria-label="Suggested questions about this step"></div>
+      <form class="chat" id="chat">
+        <input id="chatIn" type="text" placeholder="Ask about this step…" autocomplete="off" aria-label="Ask about this step">
+        <button class="send" type="submit">Ask</button>
+      </form>
+    </div>
+  </section>
+</div>
+
+<script>
+const S={
+ 1:["Anthropic: Claude Fable","https://anthropic.com/claude/fable",1],
+ 2:["Anthropic docs: What's new in Fable 5.2 (German edition)","https://platform.claude.com/docs/de/models/fable-5-2/whats-new-fable-5-2",1],
+ 3:["SD Times: Anthropic introduces Fable 5.2, Mythos 5.2","https://sdtimes.com/ai/anthropic-introduces-claude-fable-5-2-mythos-5-2/",0],
+ 4:["SD Times: launch details","https://sdtimes.com/?p=61724",0],
+ 5:["Digg: Same model, different permissions","https://digg.com/ai/prsk24kz",0],
+ 6:["ClaudeKit: Fable 5.2 and Mythos 5.2","https://claudekit.io/en/updates/claude-fable-5-2-mythos-5-2/",0],
+ 7:["tbreak: Fable 5.2 launch","https://tbreak.com/claude-fable-5-2-mythos-5-2-launch/",0],
+ 8:["mer.vin: What developers get","https://mer.vin/news/claude-fable-5-2-and-mythos-5-2-what-developers-get/",0],
+ 9:["9to5Mac: Opus 5.5 and the Claude lineup","https://9to5mac.com/?p=1071021",0],
+ 10:["Zapier: What is Claude Mythos?","https://zapier.com/blog/claude-mythos/",0],
+ 11:["FoneArena: Opus 5.5 pricing","https://www.fonearena.com/blog/?p=493130",0],
+ 12:["OpenAI: Introducing GPT-6.2 Astra and Sol","https://openai.com/index/introducing-gpt-6-2-astra-sol",1],
+ 13:["LLM Stats: GPT-6.2 launch","https://llm-stats.com/blog/research/gpt-6-2-astra-sol-launch",0],
+ 14:["Requesty: GPT-6.2 pricing and benchmarks","https://www.requesty.ai/blog/gpt-6-2-sol-astra-pricing-benchmarks",0],
+ 15:["DataCamp: GPT-6.2 Astra and Sol","https://www.datacamp.com/blog/gpt-6-2-astra-and-sol",0],
+ 16:["Incrypted: What's new in Fable 5.2","https://incrypted.com/en/claude-fable-5-2-whats-new-in-anthropics-flagship/",0],
+ 17:["TESS Group: Why your team doesn't need to chase it","https://tessgroup.co.uk/blog/new-claude-models-skills-not-version-numbers",0],
+ 18:["TestingCatalog: Fable 5.2 launch","https://www.testingcatalog.com/anthropic-launches-claude-fable-5-2-and-mythos-5-2/",0],
+ 19:["GitHub: Anthropic Claude timeline","https://github.com/jqueryscript/anthropic-claude-timeline",0]
+};
+const short={1:"Anthropic",2:"Anthropic docs",3:"SD Times",4:"SD Times",5:"Digg",6:"ClaudeKit",7:"tbreak",8:"mer.vin",9:"9to5Mac",10:"Zapier",11:"FoneArena",12:"OpenAI",13:"LLM Stats",14:"Requesty",15:"DataCamp",16:"Incrypted",17:"TESS Group",18:"TestingCatalog",19:"GitHub"};
+
+// q: [question, answer, sources, isSynthesis]
+const CARDS=[
+ {k:"What happened",lede:"On 9 Nov, Anthropic released Claude Fable 5.2, its most capable model for hard technical work.",
+  pts:[["Anthropic positions it as its strongest model for coding, finance and the sciences.",[1]],
+       ["It launched alongside Claude Mythos 5.2, the same model with different access rules.",[5]],
+       ["Anthropic says it improves coding, reasoning and vision, and writes output up to 30% faster than Fable 5.1.",[4]]],
+  q:[["Have there been other Fable models?","Yes. This is the third Fable release in five months: Fable 5 (9 Jun), Fable 5.1 (1 Sep) and Fable 5.2 (9 Nov).",[19]],
+     ["Where can I use it?","On paid Claude plans, the Claude API as claude-fable-5-2, and AWS, Google Cloud and Azure.",[5,16]],
+     ["Who's using it already?","Anthropic named Vercel, Shopify and Datadog among early users.",[18]]]},
+ {k:"Fable vs Mythos",lede:"Fable and Mythos are one model. The difference is safeguards and who can use it.",
+  pts:[["Fable has cybersecurity and biology safeguards, which is what lets Anthropic offer it to everyone.",[5]],
+       ["Requests Fable's safeguards block get answered by other Claude models instead.",[5]],
+       ["Mythos has fewer safeguards and is limited to vetted organizations through Anthropic's verification programs.",[3]]],
+  q:[["Which model answers when Fable blocks a request?","Fable 5.2's fallback models are Claude Opus 4.8 and Opus 5. So on blocked security or biology topics, you may get an older model's answer without noticing.",[5,2],1],
+     ["Can my company get Mythos?","Only vetted organizations accepted into Anthropic's Life Sciences or Cyber Verification Programs.",[3]]]},
+ {k:"What's new vs Fable 5.1",lede:"It's faster, cheaper per token and better at coding, according to Anthropic's own tests.",
+  pts:[["Price: $8 per million input tokens and $40 per million output tokens.",[6]],
+       ["Speed: output up to 30% faster than Fable 5.1.",[6]],
+       ["Agentic coding (FrontierCode 2.0): 49.1%, up from 32.4% for Fable 5.1.",[7]]],
+  q:[["What does 'effort' mean?","How much the model thinks before answering. More effort usually means better results, but more tokens, time and cost.",[],1],
+     ["How does effort affect cost?","Medium effort is the default in the Claude apps and Claude Code. At High effort, Fable 5.2 scores about level with Opus 5.5 at Max, for roughly half the cost per task.",[8]]]},
+ {k:"Where it sits in Claude's lineup",lede:"Fable is Anthropic's top tier, but Anthropic still tells most people to start with Opus 5.5.",
+  pts:[["The tiers: Haiku (fast, cheap), Sonnet (middle), Opus (largest of the three), with Fable and Mythos above.",[9]],
+       ["Current versions: Haiku 5.5, Sonnet 5.5, Opus 5.5 and Fable 5.2.",[10]],
+       ["Anthropic recommends Opus 5.5 as the starting point for most coding and knowledge work.",[3]]],
+  q:[["How much cheaper is Opus 5.5?","Opus 5.5 costs $4 / $20 per million tokens, half Fable 5.2's $8 / $40.",[11,6]],
+     ["How much better is Fable at coding?","On Anthropic's own table: 49.1% vs 45.5% on FrontierCode 2.0, and 69.9% vs 62.3% on FrontierSWE v2.",[7]],
+     ["When should I use Fable?","For the largest and most ambiguous technical tasks. Opus 5.5 is meant for day-to-day work.",[16]]]},
+ {k:"How it compares with OpenAI",lede:"Eight days later, OpenAI shipped GPT-6.2 Astra at the same price. The two trade wins.",
+  pts:[["On 17 Nov OpenAI released GPT-6.2 Astra (frontier, for the hardest projects) and GPT-6.2 Sol (everyday work).",[12,13]],
+       ["Astra matches Fable 5.2's $8 / $40 price. Sol costs $2 / $10.",[13]],
+       ["On the independent Artificial Analysis index: Fable 5.2 65, Astra 62, Sol 57.",[14]]],
+  q:[["Why aren't the scores comparable?","Each company runs its own tests. On FrontierCode 2.0, OpenAI reports Astra at 44.2% and Sol at 43.8%, while Anthropic reports Fable 5.2 at 49.1%. Different setups, so not a like-for-like comparison.",[15,7],1],
+     ["Is the cheaper Sol good enough?","For coding, nearly: Sol comes within half a point of Astra on FrontierCode 2.0 at about a fifth of the cost per task.",[15]],
+     ["So which one is better?","It depends on the task. Fable leads the independent index by a few points, while OpenAI's cheaper Sol comes close on coding. Test on your own work before switching.",[14,15],1]]},
+ {k:"Why it matters for a PM",take:1,lede:"Choose models by task and cost per task, not by which is newest.",
+  pts:[["Both vendors now pair a top model with a cheaper default: Fable 5.2 over Opus 5.5, and Astra over Sol.",[3,15]],
+       ["Token price can mislead. A model that uses fewer tokens can cost less per task.",[8]],
+       ["Releases now land every few weeks. A fixed test set of your own tasks beats chasing each launch.",[17]]],
+  q:[["What should I ask my team?","Three questions: Which of our tasks actually need the top tier? What does each task cost us today, not just per token? Do we have a set of real tasks we rerun to compare models?",[],1]]},
+ {k:"What's still unclear",lede:"Most of these numbers come from the companies selling the models.",
+  pts:[["Anthropic's benchmark table is self-reported, and independent results were limited at launch.",[7]],
+       ["OpenAI's launch scores are self-reported too.",[13]],
+       ["How either model performs on your own work is untested until you try it.",[]]],
+  q:[["Where can I find independent results?","Artificial Analysis publishes an independent intelligence index. In November it scored Fable 5.2 at 65, GPT-6.2 Astra at 62 and Sol at 57.",[14]]]},
+ {k:"You're caught up",end:1,q:[]}
+];
+
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const chips=(ids,take)=>{
+  let h=ids.map(i=>`<a class="src${S[i][2]?' p':''}" href="${S[i][1]}" target="_blank" rel="noopener" title="${esc(S[i][0])}"><span class="k">${i}</span>${short[i]}${S[i][2]?' · primary':''}</a>`).join('');
+  if(take) h+=`<span class="take">Huginn's read</span>`;
+  return h?`<div class="srcs">${h}</div>`:'';
+};
+
+// Screens
+const showPath=(step=0)=>{$('home').hidden=true;$('path').hidden=false;recordHist(step);requestAnimationFrame(()=>{feed.scrollTop=cards[step]?cards[step].offsetTop:0;});cur=-1;setCur(step);};
+// History: per device, last 10 paths, with the step you reached
+const HKEY='huginn-history';
+const loadH=()=>{try{return JSON.parse(localStorage.getItem(HKEY)||'[]');}catch(e){return [];}};
+const saveH=h=>{try{localStorage.setItem(HKEY,JSON.stringify(h.slice(0,10)));}catch(e){}};
+function recordHist(step){const h=loadH().filter(x=>x.id!=='fable');h.unshift({id:'fable',title:'Claude Fable 5.2 vs Opus 5.5 vs GPT-6.2',step,ts:Date.now()});saveH(h);}
+function updStep(i){const h=loadH();const e=h.find(x=>x.id==='fable');if(e&&i>e.step){e.step=i;e.ts=Date.now();saveH(h);}}
+const ago=ts=>{const m=Math.round((Date.now()-ts)/6e4);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago';};
+function renderRecent(){const h=loadH();$('recentBox').hidden=!h.length;
+  $('recentList').innerHTML=h.map(x=>`<button class="topic" type="button" data-step="${x.step}"><span class="tt"><span>${esc(x.title)}</span><span class="when">${ago(x.ts)}</span></span><span class="why">${x.step>=7?'Finished · open again':'Stopped at step '+(x.step+1)+' of 8 · resume'}</span></button>`).join('');}
+$('recentList').addEventListener('click',e=>{const b=e.target.closest('.topic');if(!b)return;const s=+b.dataset.step;showPath(s>=7?0:s);});
+$('clearHist').onclick=()=>{try{localStorage.removeItem(HKEY);}catch(e){}renderRecent();};
+$('start').onclick=()=>{
+  const v=$('homeQ').value.trim();
+  if(!v){$('homeMsg').textContent='Type a question, or tap a topic below.';$('homeQ').focus();return;}
+  if(/fable|anthropic|claude/i.test(v)){showPath();return;}
+  $('homeMsg').textContent='This prototype has one path so far: the Claude Fable 5.2 topic below. Live answers to any question come in v1.';
+};
+// Just happened: sample data as of 23 Nov 2026 (hand-collected). sig = importance 1-3, tier 1 = company source.
+const TODAY=new Date('2026-11-23T12:00:00');
+const TOPICS=[
+ {t:"GPT-6.2 arrives in ChatGPT's chat tab",d:'2026-11-23',co:'OpenAI',ty:'Products',tier:1,sig:2},
+ {t:"OpenAI's GPT-6.2 Astra and Sol",d:'2026-11-17',co:'OpenAI',ty:'Models',tier:1,sig:3},
+ {t:"Alibaba's Qwen4-Max",d:'2026-11-16',co:'Open models',ty:'Models',tier:0,sig:2},
+ {t:'Claude Fable 5.2 vs Opus 5.5 vs GPT-6.2',d:'2026-11-09',co:'Anthropic',ty:'Models',tier:1,sig:3,ok:1},
+ {t:'OpenAI announces GPT-6 Cyber',d:'2026-11-05',co:'OpenAI',ty:'Safety',tier:0,sig:2},
+ {t:'GPT Image 2.6',d:'2026-11-04',co:'OpenAI',ty:'Media',tier:0,sig:1},
+ {t:'Claude Duet: what is it?',d:'2026-10-21',co:'Anthropic',ty:'Products',tier:0,sig:2}
+];
+const TYL={Models:'Model release',Products:'Product',Safety:'Safety',Media:'Media'};
+const SIGL={1:'Minor',2:'Notable',3:'Major'};
+const DEF={co:['Anthropic','OpenAI','Google','Open models'],ty:['Models','Products','Safety'],src:'mixed',win:'30',lvl:'mid'};
+let prefs=DEF;
+try{const s=JSON.parse(localStorage.getItem('huginn-prefs')||'null');if(s)prefs=Object.assign({},DEF,s);}catch(e){}
+const form=$('setForm');
+function loadForm(){form.querySelectorAll('input').forEach(i=>{const v=prefs[i.name];i.checked=Array.isArray(v)?v.includes(i.value):v===i.value;});}
+function readForm(){const f=new FormData(form);prefs={co:f.getAll('co'),ty:f.getAll('ty'),src:f.get('src'),win:f.get('win'),lvl:f.get('lvl')};try{localStorage.setItem('huginn-prefs',JSON.stringify(prefs));}catch(e){}renderTopics();}
+form.addEventListener('change',readForm);
+function renderTopics(){
+  const win=+prefs.win;
+  const rows=TOPICS.map(x=>{const days=Math.round((TODAY-new Date(x.d+'T12:00:00'))/864e5);return {...x,days,score:x.sig*10+Math.max(0,(win-days)/win*10)+(x.tier?5:0)};})
+    .filter(x=>prefs.co.includes(x.co)&&prefs.ty.includes(x.ty)&&x.days<=win&&(prefs.src==='mixed'||x.tier))
+    .sort((a,b)=>b.score-a.score);
+  const list=$('topicList');
+  list.innerHTML=rows.length?rows.map(x=>`<button class="topic" type="button" data-i="${TOPICS.findIndex(y=>y.t===x.t)}"><span class="tt"><span>${esc(x.t)}</span><span class="when">${x.days?x.days+'d ago':'today'}</span></span><span class="why">${x.co} · ${SIGL[x.sig]} ${TYL[x.ty].toLowerCase()} · ${x.tier?'<b>company source</b>':'coverage'}</span></button>`).join('')
+    :'<p class="note">Nothing matches your settings in this sample. Try a longer time window or more companies.</p>';
+  const g=prefs.co.includes('Google')&&!rows.some(x=>x.co==='Google');
+  $('filtSum').textContent=`${rows.length} of ${TOPICS.length} sample topics · last ${win} days · ${prefs.src==='primary'?'company sources only':'incl. coverage'}${g?' · no Google items in this sample':''}`;
+  $('topicMsg').hidden=true;
+}
+$('topicList').addEventListener('click',e=>{
+  const b=e.target.closest('.topic');if(!b)return;const x=TOPICS[+b.dataset.i];
+  if(x.ok){$('homeQ').value="What did Anthropic just release, and how does it compare with its other models and OpenAI's?";showPath();return;}
+  const m=$('topicMsg');m.textContent=`The “${x.t}” path isn't built in this prototype. Only Fable 5.2 is.`;m.hidden=false;
+});
+$('setBtn').onclick=()=>{loadForm();$('home').hidden=true;$('settings').hidden=false;};
+const closeSet=()=>{$('settings').hidden=true;$('home').hidden=false;};
+$('setBack').onclick=closeSet;$('setDone').onclick=closeSet;
+renderTopics();
+$('homeBtn').onclick=()=>{closeAnswer();$('path').hidden=true;$('home').hidden=false;renderRecent();};
+
+// Feed
+const feed=$('feed'),prog=$('prog');
+CARDS.forEach((c,i)=>{
+  const n=`<span class="n">${i+1}/${CARDS.length}</span>`;
+  const el=document.createElement('article');el.className='card gut';
+  if(c.end){
+    el.innerHTML=`<div class="eyebrow">${n}<span>${c.k}</span></div>
+      <h2 class="lede">Three things to remember</h2>
+      <ol class="recap">
+        <li>Fable 5.2 (9 Nov) is Anthropic's top model. Mythos 5.2 is the same model for vetted organizations.</li>
+        <li>It's faster and cheaper than Fable 5.1, but Anthropic still says start with Opus 5.5.</li>
+        <li>OpenAI's GPT-6.2 Astra matches its price. Scores are close and mostly self-reported.</li>
+      </ol>
+      <p class="label">Did this get you up to speed?</p>
+      <div class="fb" id="fb"><button class="btn" type="button">Yes</button><button class="btn" type="button">Partly</button><button class="btn" type="button">No</button></div>
+      <p class="note" id="fbNote" hidden>Thanks. In v1 this answer feeds the eval log.</p>`;
+  } else {
+    el.innerHTML=`<div class="eyebrow">${n}<span>${c.k}</span>${c.take?'<span class="take">synthesis</span>':''}</div>
+      <h2 class="lede">${esc(c.lede)}</h2>
+      <ul class="pts">${c.pts.map(p=>`<li><span>${esc(p[0])}</span>${chips(p[1])}</li>`).join('')}</ul>
+      ${i===0?'<div class="hint" aria-hidden="true"><i>↑</i> Swipe up for the next step</div>':''}`;
+  }
+  feed.appendChild(el);prog.appendChild(document.createElement('span'));
+});
+const cards=[...feed.children],bars=[...prog.children];
+let cur=-1;
+const sugg=$('sugg');
+function setCur(i){
+  if(i===cur)return;cur=i;
+  bars.forEach((b,j)=>b.classList.toggle('on',j<=i));
+  const qs=CARDS[i].q;
+  sugg.innerHTML=qs.map((q,j)=>`<button class="chip" type="button" data-q="${j}">${esc(q[0])}</button>`).join('')
+    || (CARDS[i].end?`<button class="chip" type="button" data-new>Ask a new question</button>`:'');
+  sugg.scrollLeft=0;
+  if(!$('path').hidden)updStep(i);
+}
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting&&e.intersectionRatio>.6)setCur(cards.indexOf(e.target));}),{root:feed,threshold:[.6]});
+cards.forEach(c=>io.observe(c));
+feed.addEventListener('click',e=>{
+  const b=e.target.closest('#fb button');if(!b)return;
+  [...b.parentNode.children].forEach(x=>x.classList.toggle('on',x===b));$('fbNote').hidden=false;
+});
+
+// Answers
+const ans=$('answer');
+function openAnswer(q,body,src,take){
+  ans.innerHTML=`<div class="eyebrow"><span class="n">On step ${cur+1}</span><span>${esc(CARDS[cur].k)}</span>${take?'<span class="take">synthesis</span>':''}</div>
+    <p class="yourq">${esc(q)}</p><div class="body">${body}</div>${chips(src||[],take)}
+    <button class="back" id="backBtn" type="button">← Back to step ${cur+1}</button>`;
+  ans.hidden=false;ans.scrollTop=0;$('backBtn').focus();
+}
+function closeAnswer(){if(!ans.hidden){ans.hidden=true;}}
+ans.addEventListener('click',e=>{if(e.target.id==='backBtn')closeAnswer();});
+sugg.addEventListener('click',e=>{
+  const b=e.target.closest('.chip');if(!b)return;
+  if(b.hasAttribute('data-new')){$('homeBtn').click();return;}
+  const q=CARDS[cur].q[+b.dataset.q];openAnswer(q[0],esc(q[1]),q[2],q[3]);
+});
+$('chat').addEventListener('submit',e=>{
+  e.preventDefault();const v=$('chatIn').value.trim();if(!v)return;
+  openAnswer(v,'<p class="note" style="font-size:14px">Live answers to your own questions come in v1. In this prototype, try one of the suggested questions for this step.</p>',[]);
+  $('chatIn').value='';
+});
+
+// Keyboard
+const go=i=>{if(i<0||i>=cards.length)return;feed.scrollTo({top:cards[i].offsetTop,behavior:'smooth'});};
+document.addEventListener('keydown',e=>{
+  if($('path').hidden||e.target.tagName==='INPUT')return;
+  if(!$('sheet').hidden){if(e.key==='Escape')closeS();return;}
+  if(!ans.hidden){if(e.key==='Escape')closeAnswer();return;}
+  if(e.key==='ArrowDown'){e.preventDefault();go(cur+1);}
+  if(e.key==='ArrowUp'){e.preventDefault();go(cur-1);}
+});
+
+// Sources
+const sheet=$('sheet');
+$('slist').innerHTML=Object.keys(S).map(i=>`<li><span class="num">${i}</span><span><a href="${S[i][1]}" target="_blank" rel="noopener">${esc(S[i][0])}</a><span class="tag ${S[i][2]?'p':'c'}">${S[i][2]?'Primary':'Coverage'}</span></span></li>`).join('');
+const closeS=()=>{sheet.hidden=true;$('srcBtn').focus();};
+$('srcBtn').onclick=()=>{sheet.hidden=false;$('closeSheet').focus();};
+$('closeSheet').onclick=closeS;
+sheet.addEventListener('click',e=>{if(e.target===sheet)closeS();});
+setCur(0);
+renderRecent();
+</script>
+
+</body>
+</html>

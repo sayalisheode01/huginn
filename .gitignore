@@ -1,0 +1,13 @@
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Build and tooling
+node_modules/
+.vercel/
+.next/
+dist/
+.DS_Store
