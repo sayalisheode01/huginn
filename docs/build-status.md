@@ -1,41 +1,49 @@
 # Build Status
 
-## Prototype (Nov 2026)
+## v1 beta (2 Dec 2026): full pipeline, runs locally
 
-**What it is:** a clickable, phone-first prototype of one learning path: "What did Anthropic just release, and how does it compare with its other models and OpenAI's?"
+**Built**
+- Next.js app, laptop-first with a phone layout: ask screen, personalized "Just happened" with settings, live progress while a path builds, reader with card list, cited cards, sources panel showing the exact passage behind a claim, inline follow-up answers, recap, feedback, recent history, shareable `?path=` links.
+- Pipeline: plan → Exa retrieval (company sources first, allowlisted outlets, unknown sites excluded) → passage splitting and BM25 ranking → Claude writes structured cards with passage citations → code checks (citations exist, numbers appear in the cited passage) → verification pass (second Claude call) → unsupported claims removed.
+- Conflict handling: disagreements listed on the "Still unclear" card with both citations.
+- Follow-ups answered only from the path's saved passages; "can't answer" instead of guessing.
+- "Just happened" job: Exa search on company domains, Claude labels kind and importance, top paths pre-built and cached.
+- Logging of every run and step (tokens, cost, time) in SQLite; dashboard at `/admin` with SQL summaries and the source review queue (human approval).
+- "How it works" page with live numbers from the logs and the latest eval results.
+- Evals: 5-question golden set (v0), claim support from verifier verdicts, key-point coverage via LLM-as-judge (Sonnet), primary-source share, cost, time; Haiku vs Sonnet; optional baseline with Claude's built-in web search; claims CSV for hand-checking the judge.
+- MCP server (stdio) with `catch_me_up`, `just_happened`, `ask_followup`.
+- Guardrails: per-visitor and global daily limits, 24-hour cache, anonymous visitor IDs.
+- Test mode (`HUGINN_MOCK=1`): fake search and model replies for testing without keys.
 
-**Built and working**
-- Home ask screen with a question box.
-- Personalized "Just happened" list with a settings screen (companies, kinds of news, sources, time window, level). Ranks a hand-collected sample of 7 topics live; each topic shows why it's listed.
-- 8-card vertical path with a one-time swipe hint and a "You're caught up" recap.
-- Bottom chat dock with 1–3 suggested questions per card; answers open over the card with "Back to step N."
-- Sources panel tagging each source as Primary (company) or Coverage.
-- Recent history on the device: last 10 paths, resume at the step reached, clear history.
+**Verified (in Claude's cloud workspace, test mode only)**
+- 5 unit tests pass (source vetting, number checks, citation checks, ranking).
+- TypeScript check and production build pass.
+- Full pipeline end to end in test mode: an invented claim and a claim citing a missing passage were both removed; cached paths are served; follow-ups, feedback, source approval and the daily job work.
+- MCP server tested with a real MCP client: lists 3 tools, all 3 calls return results.
+- Eval runner completes and writes results.
+- Screenshots at 1366px and 390px: no horizontal overflow; follow-up answer appears under its card.
 
-**Mocked, not implemented**
-- Path content was researched and written by hand with web search, not generated.
-- Follow-up answers are canned. Typed questions show "Live in v1."
-- The "level" setting is stored but doesn't change the writing yet.
-- Feedback buttons don't send anything.
-
-**Verified**
-- Script syntax check passes.
-- Headless Chrome screenshots at phone width (390px): home, settings, path, answer and recent views render without clipping.
-- Not yet tested on a real phone.
+**Not verified yet**
+- Nothing has run against the real Claude or Exa APIs (the cloud workspace can't reach Exa and has no keys). Prompts, schemas and real cost/latency are untested.
+- Not tested on a real phone, or in Claude Desktop.
+- Golden set key points were written by Claude and need a human review.
 
 ## Known issues and fixes
-- Early versions cut off buttons and clipped text on phones. Cause: missing `box-sizing: border-box`, so padding was added on top of 100% sizes. Fixed. Lesson: screenshot at phone width before every publish.
-- A pre-filled question box read as a heading, so users couldn't find where to type. Now empty with a placeholder.
+- Cached paths never reached the browser (the "done" event wasn't sent on a cache hit). Found in testing, fixed.
+- Follow-up answers rendered below all cards, far from the card asked about. Fixed: answers now open under their card.
+- Chat box overflowed at phone width (input's built-in minimum width). Fixed.
+- Earlier prototype: buttons cut off on phones (`box-sizing`), and a pre-filled question box read as a heading. Fixed.
+- Node's built-in SQLite prints an "experimental" warning. Harmless.
 
-## Findings from building the prototype
-- Only 3 of 19 sources found were primary (company announcements or docs). Search results are dominated by coverage sites, so retrieval must rank primary sources first, or "validated sources" won't hold.
-- One primary doc surfaced only in a German edition. Language handling is a real retrieval issue.
-- Benchmarks across vendors aren't like-for-like (each company runs its own tests). A "What's still unclear" card is needed on every path.
-- "Why it matters" cards are interpretation, so they carry a "Huginn's read" label and need their own eval rule.
+## Findings from the prototype (portfolio material)
+- Only 3 of 19 sources found by hand were primary. Retrieval must rank company sources first; the pipeline now guarantees each primary source's best passage is considered.
+- Cross-vendor benchmarks aren't comparable; "Still unclear" is now a required card.
+- "Why it matters" is interpretation, labeled "Huginn's read", and the verifier judges it as interpretation.
 
 ## Next
-1. Deploy the prototype (Vercel).
-2. Live path generation: retrieval (Exa) + Claude Haiku 5.5 writing structured, cited cards.
-3. Logging (free Postgres).
-4. Evals: golden set of 5, growing to ~20 questions.
-5. Guardrails (rate limits, caps, caching), then share with ~5 testers.
+1. First live run on the Mac: `npm run doctor`, a few real questions, `npm run just-happened`.
+2. Fix whatever the live run exposes (prompts, schema, cost).
+3. Review the golden set, run `npm run eval -- --baseline`, hand-check ~20 judge verdicts.
+4. Decide writer model from the eval results.
+5. Connect Claude Desktop via MCP.
+6. Deploy to Vercel (hosted database needed), then ~5 testers.

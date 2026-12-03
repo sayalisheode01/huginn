@@ -1,0 +1,70 @@
+// One place that talks to Claude. Every call returns structured JSON
+// (validated against a schema by the API) and is logged with tokens, cost and time.
+import Anthropic from "@anthropic-ai/sdk";
+import { costOf, type ModelId } from "./config";
+import { logStep } from "./db";
+import { isMock, mockReply } from "./mock";
+
+let client: Anthropic | null = null;
+function getClient() {
+  if (!process.env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY is not set. Add it to .env.local.");
+  client ??= new Anthropic({ maxRetries: 2, timeout: 120_000 });
+  return client;
+}
+
+export interface CallResult<T> {
+  data: T;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  ms: number;
+}
+
+export async function callStructured<T>(opts: {
+  runId: string;
+  step: string;
+  model: ModelId;
+  system: string;
+  user: string;
+  schema: Record<string, unknown>;
+  maxTokens?: number;
+  logDetail?: unknown;
+}): Promise<CallResult<T>> {
+  const t0 = Date.now();
+  if (isMock()) {
+    const data = mockReply(opts.step, opts.user) as T;
+    logStep(opts.runId, opts.step, { model: "mock", ms: Date.now() - t0, detail: { mock: true, ...(opts.logDetail as object) } });
+    return { data, inputTokens: 0, outputTokens: 0, costUsd: 0, ms: Date.now() - t0 };
+  }
+  const res = await getClient().messages.create({
+    model: opts.model,
+    max_tokens: opts.maxTokens ?? 4000,
+    system: opts.system,
+    messages: [{ role: "user", content: opts.user }],
+    output_config: { format: { type: "json_schema", schema: opts.schema } },
+  });
+  const ms = Date.now() - t0;
+  const text = res.content
+    .filter((b): b is Anthropic.TextBlock => b.type === "text")
+    .map((b) => b.text)
+    .join("");
+  const inputTokens = res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0);
+  const outputTokens = res.usage.output_tokens;
+  const costUsd = costOf(opts.model, inputTokens, outputTokens);
+  logStep(opts.runId, opts.step, {
+    model: opts.model,
+    inputTokens,
+    outputTokens,
+    costUsd,
+    ms,
+    detail: { stop_reason: res.stop_reason, ...(opts.logDetail as object) },
+  });
+  if (res.stop_reason === "max_tokens") throw new Error(`Claude ran out of output tokens during "${opts.step}".`);
+  let data: T;
+  try {
+    data = JSON.parse(text) as T;
+  } catch {
+    throw new Error(`Claude returned invalid JSON during "${opts.step}".`);
+  }
+  return { data, inputTokens, outputTokens, costUsd, ms };
+}

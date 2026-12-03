@@ -1,0 +1,36 @@
+{
+  "name": "huginn",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Get up to speed on what just happened in AI, with a short, cited path.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "just-happened": "tsx scripts/just-happened.ts",
+    "eval": "tsx evals/run.ts",
+    "mcp": "tsx mcp/server.ts",
+    "doctor": "tsx scripts/doctor.ts"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.16.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "dotenv": "18.0.10",
+    "next": "16.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}

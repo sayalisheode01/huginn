@@ -1,0 +1,60 @@
+{
+  "version": "v0",
+  "note": "Draft golden set written by Claude from sources checked 23 Nov to 2 Dec 2026. Review each key point before trusting the scores; facts can change.",
+  "questions": [
+    {
+      "id": "fable-5-2",
+      "question": "What did Anthropic release with Claude Fable 5.2, and how does it compare with Opus 5.5 and OpenAI's GPT-6.2?",
+      "key_points": [
+        "Claude Fable 5.2 was released on 9 November 2026",
+        "Claude Mythos 5.2 is the same model with fewer safeguards, available only to vetted organizations",
+        "Fable 5.2 costs $8 per million input tokens and $40 per million output tokens",
+        "Anthropic recommends Opus 5.5 as the starting point for most work, and Opus 5.5 costs half as much as Fable 5.2",
+        "OpenAI's GPT-6.2 Astra is priced the same as Fable 5.2",
+        "Benchmark numbers from each company are self-reported and not directly comparable"
+      ],
+      "tests": ["comparison", "conflicting benchmarks", "primary sources for prices"]
+    },
+    {
+      "id": "gpt-6-2",
+      "question": "What are OpenAI's GPT-6.2 Astra and Sol, and how do they differ?",
+      "key_points": [
+        "OpenAI released GPT-6.2 Astra and GPT-6.2 Sol on 17 November 2026",
+        "Astra is the frontier model for the hardest work; Sol is for everyday work",
+        "Astra costs $8 / $40 per million input / output tokens and Sol costs $2 / $10"
+      ],
+      "tests": ["recent news", "two-product comparison"]
+    },
+    {
+      "id": "haiku-5-5-pricing",
+      "question": "What is Claude Haiku 5.5 and why does its pricing matter?",
+      "key_points": [
+        "Haiku 5.5 is Anthropic's smallest, fastest and cheapest current model",
+        "It costs $0.10 per million input tokens and $0.50 per million output tokens for prompts up to 100k tokens",
+        "Prompts over 100k tokens cost more ($0.50 input / $2.50 output per million)",
+        "The Batch API halves the price"
+      ],
+      "tests": ["pricing facts from docs", "numbers check"]
+    },
+    {
+      "id": "mcp-explainer",
+      "question": "What is MCP (Model Context Protocol) and why are product managers talking about it?",
+      "key_points": [
+        "MCP is an open protocol, introduced by Anthropic, for connecting AI applications to tools and data",
+        "MCP servers expose tools, resources or prompts that AI clients can use",
+        "Other companies and tools beyond Anthropic support MCP"
+      ],
+      "tests": ["explainer, not breaking news", "older primary sources"]
+    },
+    {
+      "id": "fable-suspension",
+      "question": "Why did Anthropic suspend access to Claude Fable 5 and Mythos 5 in June 2026?",
+      "key_points": [
+        "Anthropic suspended access on 12 June 2026 to comply with US Department of Commerce export controls",
+        "The Department of Commerce lifted the controls on 30 June 2026",
+        "Anthropic restored access on 1 July 2026"
+      ],
+      "tests": ["older event outside the default news window", "policy topic"]
+    }
+  ]
+}

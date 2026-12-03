@@ -1,47 +1,95 @@
 # Huginn
 
-**Get up to speed on what just happened in AI, in a few swipes.**
+**Get up to speed on what just happened in AI, in a few minutes.**
 
-Huginn turns a question like *"What did Anthropic just release, and how does it compare?"* into a short path of 6–8 cards you swipe through. Every claim cites its source, and you can ask about any card without losing your place.
+Ask a question like *"What did Anthropic just release, and how does it compare with OpenAI?"* Huginn reads company announcements and trusted outlets, then builds a short path of 5–7 cards. Every claim links to the exact passage it came from. Ask a follow-up about any card without losing your place.
 
 Named after Odin's raven Huginn ("Thought"), who flies out each day and reports back what happened.
 
-> **Status: clickable prototype.** One path (Claude Fable 5.2, Nov 2026) was researched and written by hand to test the format. Live generation for any question is the next build step. See [docs/build-status.md](docs/build-status.md).
+> **Status: v1 beta, runs on your own computer.** The full pipeline is built and tested in test mode (no API calls). It has not yet been run against the live APIs. See [docs/build-status.md](docs/build-status.md).
 
-## Try the prototype
+## What it shows (AI concepts, and where they live)
 
-Open `index.html` in a browser, or use the hosted link once deployment is set up.
+| Concept | In Huginn | Code |
+|---|---|---|
+| **RAG** | Search → split pages into passages → rank (BM25, primary sources boosted) → Claude writes only from those passages, citing one per claim | `lib/pipeline.ts`, `lib/passages.ts` |
+| **Grounded citations** | Code rejects missing citations and numbers that don't appear in the cited passage; a second Claude call fact-checks every claim and removes unsupported ones | `lib/checks.ts`, `verifyAndPrune` in `lib/pipeline.ts` |
+| **Source vetting** | Tier 1 (company sources), Tier 2 (trusted outlets, independent evaluators), everything else excluded | `lib/sources.ts` |
+| **Conflict handling** | Disagreements are listed, never silently resolved; company sources win only for facts the company controls | prompt in `lib/prompts.ts`, UI in the "Still unclear" card |
+| **Orchestration** | Plan → retrieve → rank → write → check → verify, streamed live to the UI | `lib/pipeline.ts` |
+| **Structured outputs** | Every Claude call returns JSON validated against a schema | `lib/llm.ts`, `lib/prompts.ts` |
+| **Human approval** | Unknown sites go to a review queue; they only count after you approve them | `/admin`, `app/api/admin/domains` |
+| **MCP** | Huginn runs as an MCP server, so Claude Desktop or Claude Code can call it | `mcp/server.ts` |
+| **Evals** | Golden question set; claim support, key-point coverage (LLM-as-judge), primary-source share, cost, time; Haiku vs Sonnet; baseline vs Claude's built-in web search | `evals/` |
+| **Observability + SQL** | Every step logged with tokens, cost and time to SQLite; dashboard runs SQL over the logs | `lib/db.ts`, `lib/stats.ts`, `/admin` |
+| **Guardrails** | Per-visitor and global daily limits, 24-hour cache, anonymous visitor IDs | `lib/guard.ts` |
 
-- **Home:** type a question, or pick a topic from *Just happened*.
-- **Customize:** choose companies, kinds of news, sources and time window. Topics re-rank instantly.
-- **Path:** swipe up through the cards. Tap a suggested question in the bottom bar for a short, cited answer.
-- **Recent:** resume a path where you left off (saved on your device only).
+## Run it on your Mac
 
-## What's real vs. mocked
+You need **Node.js 22.13 or newer** (`node -v` to check; install from nodejs.org if needed), an **Anthropic API key** and a free **Exa API key**.
 
-| Part | Status |
+```bash
+cd ~/Claude/huginn
+npm install
+cp .env.example .env.local      # then open .env.local and paste your two keys
+npm run doctor                  # checks Node, keys and both APIs
+npm run dev                     # open http://localhost:3000
+```
+
+Fill the "Just happened" list (run whenever you like; daily is ideal):
+
+```bash
+npm run just-happened           # last 30 days, pre-builds the top 3 paths
+```
+
+Try it without keys or cost (fake data, clearly labeled):
+
+```bash
+HUGINN_MOCK=1 HUGINN_DB_PATH=data/test.db npm run dev
+```
+
+## Evals
+
+```bash
+npm run eval                            # Haiku vs Sonnet on all golden questions
+npm run eval -- --limit 2 --baseline    # quick run, plus Claude's built-in web search as a baseline
+```
+
+Results go to `evals/results/` and show on the **How it works** page. A CSV of every claim verdict is saved so you can hand-check the judge on a sample.
+
+Rough cost of a full run (5 questions × 2 models, plus judging): well under $1, mostly from Sonnet.
+
+## Use Huginn from Claude Desktop (MCP)
+
+Add this to Claude Desktop's config (Settings → Developer → Edit Config), then restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "huginn": {
+      "command": "/Users/YOUR_NAME/Claude/huginn/node_modules/.bin/tsx",
+      "args": ["/Users/YOUR_NAME/Claude/huginn/mcp/server.ts"]
+    }
+  }
+}
+```
+
+(Replace YOUR_NAME with your Mac username, and change the paths if Huginn lives somewhere else. The server finds its keys and database on its own.) Then ask Claude: *"Use Huginn to catch me up on OpenAI's latest model."*
+
+## Other scripts
+
+| Command | What it does |
 |---|---|
-| Card format, swipe path, chat dock, settings, history | Working in the prototype |
-| Card content and sources | Real sources, written by hand (not generated) |
-| "Just happened" list | Hand-collected sample of 7 topics, ranked live by your settings |
-| Answers to typed questions | Not live yet |
-| Retrieval, generation, evals, logging | Planned (below) |
+| `npm test` | Unit tests for source vetting, citation checks and ranking |
+| `npm run typecheck` | TypeScript check |
+| `npm run build` | Production build |
 
-## Planned architecture (v1)
+## Project docs
 
-- **Retrieve:** free search API (Exa) biased toward primary sources such as company blogs, docs and model cards. Fetch full pages.
-- **Generate:** Claude (Haiku 5.5 by default) writes the path as structured cards with a citation per claim.
-- **Follow-ups:** answered from the same path's saved sources, so answers stay grounded.
-- **Just happened:** daily job reads company RSS feeds; Claude labels kind and importance; results are cached for everyone.
-- **Evals:** golden question set, citation-support checks (LLM-as-judge, spot-checked by hand), coverage, length, cost and latency. Runs in GitHub Actions on every change.
-- **Benchmark:** compare against Claude's built-in web search on the same questions.
-- **Hosting:** Vercel free plan (keeps API keys server-side). Logs in a free Postgres tier.
-
-## Decisions and trade-offs
-
-The full decision trail, including what was rejected and why, is in [docs/decisions-log.md](docs/decisions-log.md).
+- [docs/decisions-log.md](docs/decisions-log.md): decisions, trade-offs and what was rejected
+- [docs/build-status.md](docs/build-status.md): what's built, what's verified, known issues
+- [prototype/index.html](prototype/index.html): the earlier clickable prototype
 
 ## Security
 
-- API keys live only in hosting environment variables and CI secrets, never in this repo.
-- Please don't enter personal or confidential information in questions.
+API keys live only in `.env.local` on your machine (and later in hosting environment variables). They are never committed. Please don't enter personal or confidential information in questions.

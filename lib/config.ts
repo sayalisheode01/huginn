@@ -1,0 +1,65 @@
+// Central settings. Everything that affects cost, quality or limits lives here,
+// so a change shows up in one diff and evals can override it.
+
+export type ModelId = "claude-haiku-5-5" | "claude-sonnet-5-5";
+
+// USD per million tokens, from Anthropic's pricing page (checked 2 Dec 2026).
+// Haiku 5.5 has a higher tier for prompts over 100k tokens.
+export const PRICES: Record<ModelId, { in: number; out: number; inLong?: number; outLong?: number }> = {
+  "claude-haiku-5-5": { in: 0.1, out: 0.5, inLong: 0.5, outLong: 2.5 },
+  "claude-sonnet-5-5": { in: 2, out: 10 },
+};
+
+export const MODEL_ALIASES: Record<string, ModelId> = {
+  haiku: "claude-haiku-5-5",
+  sonnet: "claude-sonnet-5-5",
+};
+
+function envModel(name: string, fallback: ModelId): ModelId {
+  const v = process.env[name];
+  if (!v) return fallback;
+  return (MODEL_ALIASES[v] ?? v) as ModelId;
+}
+
+export const config = {
+  // Which model does which job. Evals compare writer models.
+  plannerModel: () => envModel("HUGINN_PLANNER_MODEL", "claude-haiku-5-5"),
+  writerModel: () => envModel("HUGINN_WRITER_MODEL", "claude-haiku-5-5"),
+  verifierModel: () => envModel("HUGINN_VERIFIER_MODEL", "claude-haiku-5-5"),
+  followupModel: () => envModel("HUGINN_FOLLOWUP_MODEL", "claude-haiku-5-5"),
+  labelModel: () => envModel("HUGINN_LABEL_MODEL", "claude-haiku-5-5"),
+
+  // Retrieval
+  searchDays: Number(process.env.HUGINN_SEARCH_DAYS ?? 120),
+  resultsPerQuery: 5,
+  maxCharsPerPage: 12000,
+  passageChars: 700,
+  passagesPerSubQuestion: 6,
+  maxPassages: 32,
+
+  // Verification pass on/off (evals measure whether it's worth the cost)
+  verify: (process.env.HUGINN_VERIFY ?? "on") !== "off",
+
+  // Guardrails
+  perVisitorDailyPaths: Number(process.env.HUGINN_PER_VISITOR_DAILY ?? 5),
+  globalDailyPaths: Number(process.env.HUGINN_GLOBAL_DAILY ?? 100),
+  cacheHours: Number(process.env.HUGINN_CACHE_HOURS ?? 24),
+
+  dbPath: process.env.HUGINN_DB_PATH ?? "data/huginn.db",
+};
+
+export function hasAnthropicKey() {
+  return process.env.HUGINN_MOCK === "1" || Boolean(process.env.ANTHROPIC_API_KEY);
+}
+export function hasExaKey() {
+  return process.env.HUGINN_MOCK === "1" || Boolean(process.env.EXA_API_KEY);
+}
+
+export function costOf(model: ModelId, inputTokens: number, outputTokens: number) {
+  const p = PRICES[model];
+  if (!p) return 0;
+  const long = inputTokens > 100_000 && p.inLong !== undefined;
+  const inRate = long ? p.inLong! : p.in;
+  const outRate = long ? p.outLong! : p.out;
+  return (inputTokens * inRate + outputTokens * outRate) / 1_000_000;
+}

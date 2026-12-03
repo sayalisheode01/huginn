@@ -5,9 +5,13 @@
 *.pem
 *.key
 
+# Local data (logs database)
+data/
+
 # Build and tooling
 node_modules/
-.vercel/
 .next/
+.vercel/
+*.tsbuildinfo
 dist/
 .DS_Store
