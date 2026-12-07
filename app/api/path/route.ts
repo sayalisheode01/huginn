@@ -52,7 +52,7 @@ function stream(run: (emit: (e: ProgressEvent) => void) => Promise<void>) {
       try {
         await run(emit);
       } catch (err) {
-        emit({ type: "error", message: friendly(err) });
+        emit({ type: "error", message: friendly(err), runId: (err as { runId?: string }).runId });
       }
       controller.close();
     },

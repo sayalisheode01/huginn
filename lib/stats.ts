@@ -47,12 +47,12 @@ export function overview() {
 export function recentRuns(limit = 25) {
   return getDb()
     .prepare(
-      `select id, kind, question, model, status, error, round(cost_usd, 5) cost_usd, ms, input_tokens, output_tokens, created_at
+      `select id, kind, question, model, status, error, round(cost_usd, 5) cost_usd, ms, input_tokens, output_tokens, created_at, path_id
        from runs order by created_at desc limit ?`,
     )
     .all(limit) as {
     id: string; kind: string; question: string | null; model: string | null; status: string; error: string | null;
-    cost_usd: number; ms: number; input_tokens: number; output_tokens: number; created_at: string;
+    cost_usd: number; ms: number; input_tokens: number; output_tokens: number; created_at: string; path_id: string | null;
   }[];
 }
 
@@ -78,4 +78,77 @@ export function latestEval(): unknown | null {
   } catch {
     return null;
   }
+}
+
+// ---------- Cost ----------
+export function costSummary() {
+  const db = getDb();
+  const one = <T,>(sql: string, ...a: (string | number)[]) => db.prepare(sql).get(...a) as T;
+  const total = one<{ c: number }>("select coalesce(sum(cost_usd),0) c from steps");
+  const claude = one<{ c: number }>("select coalesce(sum(cost_usd),0) c from steps where model like 'claude%'");
+  const search = one<{ c: number }>("select coalesce(sum(cost_usd),0) c from steps where step = 'search'");
+  const last7 = one<{ c: number }>("select coalesce(sum(cost_usd),0) c from steps where created_at >= datetime('now','-7 days')");
+  const okPaths = one<{ n: number; avg: number | null; avg_claude: number | null; avg_search: number | null }>(
+    `select count(*) n, avg(r.cost_usd) avg,
+       avg((select coalesce(sum(s.cost_usd),0) from steps s where s.run_id = r.id and s.model like 'claude%')) avg_claude,
+       avg((select coalesce(sum(s.cost_usd),0) from steps s where s.run_id = r.id and s.step = 'search')) avg_search
+     from runs r where r.kind = 'path' and r.status = 'ok'`,
+  );
+  const failed = one<{ n: number; c: number }>("select count(*) n, coalesce(sum(cost_usd),0) c from runs where status = 'error'");
+  const cached = one<{ n: number }>("select count(*) n from runs where status = 'cached'");
+  const byKind = db
+    .prepare("select kind, count(*) n, coalesce(sum(cost_usd),0) c from runs group by kind order by c desc")
+    .all() as { kind: string; n: number; c: number }[];
+  const byDay = db
+    .prepare(
+      `select date(created_at) day, coalesce(sum(case when step='search' then cost_usd end),0) search,
+         coalesce(sum(case when model like 'claude%' then cost_usd end),0) claude
+       from steps where created_at >= date('now','-13 days') group by day order by day`,
+    )
+    .all() as { day: string; search: number; claude: number }[];
+  return {
+    total: total.c,
+    claude: claude.c,
+    search: search.c,
+    last7: last7.c,
+    paths: okPaths.n,
+    avgPath: okPaths.avg ?? 0,
+    avgPathClaude: okPaths.avg_claude ?? 0,
+    avgPathSearch: okPaths.avg_search ?? 0,
+    failedRuns: failed.n,
+    failedCost: failed.c,
+    cachedRuns: cached.n,
+    byKind,
+    byDay,
+  };
+}
+
+export function recentErrors(limit = 10) {
+  return getDb()
+    .prepare("select id, kind, question, error, cost_usd, created_at from runs where status = 'error' order by created_at desc limit ?")
+    .all(limit) as { id: string; kind: string; question: string | null; error: string; cost_usd: number; created_at: string }[];
+}
+
+// ---------- Lineage of one run ----------
+export interface TraceStep {
+  id: number; step: string; model: string | null; input_tokens: number; output_tokens: number;
+  cost_usd: number; ms: number; created_at: string; detail: Record<string, unknown> | null;
+}
+export function runTrace(id: string) {
+  const db = getDb();
+  const run = db.prepare("select * from runs where id = ?").get(id) as
+    | { id: string; kind: string; question: string | null; model: string | null; status: string; error: string | null;
+        cost_usd: number; input_tokens: number; output_tokens: number; ms: number; path_id: string | null; visitor: string | null; created_at: string }
+    | undefined;
+  if (!run) return null;
+  const steps = (db.prepare("select * from steps where run_id = ? order by id").all(id) as (Omit<TraceStep, "detail"> & { detail: string | null })[])
+    .map((s) => ({ ...s, detail: s.detail ? (JSON.parse(s.detail) as Record<string, unknown>) : null }));
+  const feedback = run.path_id
+    ? (db.prepare("select rating, created_at from feedback where path_id = ?").all(run.path_id) as { rating: string; created_at: string }[])
+    : [];
+  const followups = run.path_id
+    ? (db.prepare("select id, question, status, cost_usd, created_at from runs where kind = 'followup' and path_id = ? order by created_at").all(run.path_id) as
+        { id: string; question: string; status: string; cost_usd: number; created_at: string }[])
+    : [];
+  return { run, steps, feedback, followups };
 }

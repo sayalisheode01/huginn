@@ -59,7 +59,14 @@ export async function callStructured<T>(opts: {
     outputTokens,
     costUsd,
     ms,
-    detail: { stop_reason: res.stop_reason, ...cutOff, ...(opts.logDetail as object) },
+    detail: {
+      stop_reason: res.stop_reason,
+      // Which kinds of content came back (e.g. text, thinking): explains output tokens beyond the visible text.
+      blocks: res.content.map((b) => b.type).join(","),
+      text_chars: text.length,
+      ...cutOff,
+      ...(opts.logDetail as object),
+    },
   });
   if (res.stop_reason === "max_tokens") throw new Error(`Claude ran out of output tokens during "${opts.step}".`);
   let data: T;

@@ -67,13 +67,14 @@ export interface LearningPath {
     removedClaims: number;
     checkedClaims: number;
     cached?: boolean;
+    runId?: string;
   };
 }
 
 export type ProgressEvent =
   | { type: "step"; step: string; detail?: string }
   | { type: "done"; path: LearningPath }
-  | { type: "error"; message: string; code?: string };
+  | { type: "error"; message: string; code?: string; runId?: string };
 
 export interface FollowupAnswer {
   question: string;

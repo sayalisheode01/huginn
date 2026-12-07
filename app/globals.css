@@ -199,3 +199,19 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 480px) { .topbar .badge { display: none; } .topbar .in { gap: 10px; } }
 .flow, .stats.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 700px) { .flow, .stats.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Run log */
+.trace { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; counter-reset: t; }
+.trace > li { position: relative; }
+.trace-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; }
+.tlist { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; }
+.code { font: 12px/1.5 var(--mono); background: var(--sunken); border-radius: 8px; padding: 10px; overflow-x: auto; white-space: pre-wrap; max-height: 360px; }
+.bad { color: var(--bad); }
+.errorbox { border-color: var(--bad); }
+.pill { font: 600 13px var(--mono); border-radius: 999px; padding: 2px 10px; background: var(--sunken); }
+.pill.ok { background: var(--primary-soft); color: var(--primary); }
+.pill.error { background: var(--warn-soft); color: var(--bad); }
+.pill.cached { background: var(--accent-soft); color: var(--accent); }
+details summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+
+.doc .trace > li { max-width: none; }

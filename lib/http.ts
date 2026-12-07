@@ -16,3 +16,10 @@ export function isAdmin(req: NextRequest) {
 export function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
 }
+
+/** Same rule for server pages, which read the token from the URL or a header. */
+export function adminAllowed(tokenFromUrl?: string, tokenFromHeader?: string | null) {
+  const token = process.env.HUGINN_ADMIN_TOKEN;
+  if (token) return tokenFromUrl === token || tokenFromHeader === token;
+  return process.env.NODE_ENV !== "production";
+}

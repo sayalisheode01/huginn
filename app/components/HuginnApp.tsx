@@ -38,6 +38,12 @@ function ago(iso: string | null) {
   return d <= 0 ? "today" : d === 1 ? "1d ago" : `${d}d ago`;
 }
 
+function useIsLocal() {
+  const [local, setLocal] = useState(false);
+  useEffect(() => setLocal(["localhost", "127.0.0.1"].includes(window.location.hostname)), []);
+  return local;
+}
+
 // ---------- Main ----------
 export default function HuginnApp() {
   const [view, setView] = useState<"home" | "settings" | "loading" | "path">("home");
@@ -50,6 +56,7 @@ export default function HuginnApp() {
   const [activeStep, setActiveStep] = useState<string>("");
   const [path, setPath] = useState<LearningPath | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorRun, setErrorRun] = useState<string | null>(null);
 
   useEffect(() => {
     setPrefs(read("huginn-prefs", DEFAULT_PREFS));
@@ -90,7 +97,7 @@ export default function HuginnApp() {
   async function ask(q: string, topicUrl?: string) {
     const text = q.trim();
     if (text.length < 5) { setError("Type a question of at least a few words."); return; }
-    setError(null); setSteps({}); setActiveStep("plan"); setQuestion(text); setView("loading");
+    setError(null); setErrorRun(null); setSteps({}); setActiveStep("plan"); setQuestion(text); setView("loading");
     try {
       const res = await fetch("/api/path", {
         method: "POST",
@@ -114,7 +121,7 @@ export default function HuginnApp() {
           if (!line.trim()) continue;
           const e = JSON.parse(line) as ProgressEvent;
           if (e.type === "step") { setActiveStep(e.step); setSteps((s) => ({ ...s, [e.step]: e.detail ?? "" })); }
-          if (e.type === "error") throw new Error(e.message);
+          if (e.type === "error") { setErrorRun(e.runId ?? null); throw new Error(e.message); }
           if (e.type === "done") {
             setPath(e.path); setView("path");
             history.pushState(null, "", `/?path=${e.path.id}`);
@@ -135,7 +142,7 @@ export default function HuginnApp() {
       <TopBar onHome={goHome} />
       {view === "home" && (
         <Home
-          status={status} error={error} question={question} setQuestion={setQuestion} onAsk={ask}
+          status={status} error={error} errorRun={errorRun} question={question} setQuestion={setQuestion} onAsk={ask}
           topics={topics} prefs={prefs} onCustomize={() => setView("settings")}
           recent={recent} onOpenRecent={(id) => { history.pushState(null, "", `/?path=${id}`); openPath(id); }}
           onClearRecent={() => { write("huginn-recent", []); setRecent([]); }}
@@ -152,7 +159,7 @@ export default function HuginnApp() {
 
 // ---------- Home ----------
 function Home(props: {
-  status: { anthropic: boolean; exa: boolean } | null; error: string | null;
+  status: { anthropic: boolean; exa: boolean } | null; error: string | null; errorRun: string | null;
   question: string; setQuestion: (s: string) => void; onAsk: (q: string, topicUrl?: string) => void;
   topics: Topic[]; prefs: Prefs; onCustomize: () => void;
   recent: Recent[]; onOpenRecent: (id: string) => void; onClearRecent: () => void;
@@ -171,6 +178,7 @@ function Home(props: {
       .slice(0, 8);
   }, [props.topics, prefs]);
   const missing = props.status && (!props.status.anthropic || !props.status.exa);
+  const local = useIsLocal();
 
   return (
     <main className="home gut">
@@ -199,7 +207,12 @@ function Home(props: {
             <button className="btn main" type="submit">Catch me up</button>
           </div>
         </form>
-        {props.error && <div className="error" role="alert">{props.error}</div>}
+        {props.error && (
+          <div className="error" role="alert">
+            {props.error}
+            {local && props.errorRun && <> <a href={`/admin/runs/${props.errorRun}`}>See the run log →</a></>}
+          </div>
+        )}
 
         <section className="col" style={{ gap: 10 }} aria-labelledby="jh">
           <div className="section-head">
@@ -337,6 +350,7 @@ function Reader({ path, level, onCard, onAsk }: { path: LearningPath; level: Lev
   const [input, setInput] = useState("");
   const [fb, setFb] = useState<string | null>(null);
   const refs = useRef<(HTMLElement | null)[]>([]);
+  const local = useIsLocal();
   const answerRef = useRef<HTMLElement | null>(null);
   useEffect(() => { if (answer) answerRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [answer]);
   const total = path.cards.length + 1;
@@ -535,6 +549,7 @@ function Reader({ path, level, onCard, onAsk }: { path: LearningPath; level: Lev
               <span>{path.meta.model}</span>
               <span>${path.meta.costUsd.toFixed(4)}</span>
               <span>{Math.round(path.meta.ms / 1000)}s{path.meta.cached ? " · served from cache" : ""}</span>
+              {local && path.meta.runId && <a href={`/admin/runs/${path.meta.runId}`}>See how this path was built →</a>}
             </div>
           </article>
           {answer && answer.card >= path.cards.length && answerBox}

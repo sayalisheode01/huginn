@@ -50,6 +50,16 @@ interface Written {
   recap: string[];
 }
 
+/** Passage text plus its source header (publisher, date, title): what the writer saw, so checks see it too. */
+function withSourceHeader(passages: Passage[], sources: Source[]): Passage[] {
+  const src = new Map(sources.map((s) => [s.id, s]));
+  return passages.map((p) => {
+    const s = src.get(p.sourceId);
+    const date = s?.publishedDate ? s.publishedDate.slice(0, 10) : "date unknown";
+    return { ...p, text: `[${s?.label ?? ""} · published ${date} · "${s?.title ?? ""}"]\n${p.text}` };
+  });
+}
+
 export function today() {
   return new Date().toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" });
 }
@@ -105,6 +115,7 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
         maxTokens: 800,
       })
     ).data;
+    logStep(runId, "plan_detail", { detail: plan });
     const subs = plan.sub_questions.slice(0, 5);
     emit({ type: "step", step: "plan", detail: subs.map((s) => s.question).join(" · ") });
 
@@ -237,14 +248,18 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
 
     // 5. CHECK (code)
     emit({ type: "step", step: "check", detail: "Checking every citation and number" });
-    const check = checkCards(written.cards, passages);
+    // Checks and the verifier see each passage with its source header (publisher, date, title),
+    // because the writer was given those too. Found on the first live run: dates came from the
+    // header, so header-less checks flagged correct dates as unsupported.
+    const checkedPassages = withSourceHeader(passages, sources);
+    const check = checkCards(written.cards, checkedPassages);
     logStep(runId, "check", { detail: check });
 
     // 6. VERIFY (second model call) and prune
     let removed = 0;
     if (doVerify) {
       emit({ type: "step", step: "verify", detail: `Fact-checking ${check.claims} claims against their sources` });
-      removed = await verifyAndPrune(runId, written.cards, passages);
+      removed = await verifyAndPrune(runId, written.cards, checkedPassages);
     } else {
       removed = pruneWithoutVerify(written.cards);
     }
@@ -261,7 +276,8 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     finishRun(runId, { status: "error", error: message, ms: Date.now() - t0 });
-    throw err;
+    // Attach the run ID so the UI can link straight to this run's log.
+    throw Object.assign(err instanceof Error ? err : new Error(message), { runId });
   }
 }
 
@@ -384,7 +400,7 @@ function finalize(
     conflicts: w.conflicts,
     sources: usedSources,
     passages: usedPassages,
-    meta: { model, createdAt: new Date().toISOString(), costUsd: totals.c, ms, removedClaims: removed, checkedClaims: checked },
+    meta: { model, createdAt: new Date().toISOString(), costUsd: totals.c, ms, removedClaims: removed, checkedClaims: checked, runId },
   };
   getDb()
     .prepare("insert into paths (id, question, question_norm, model, status, json) values (?,?,?,?,?,?)")
