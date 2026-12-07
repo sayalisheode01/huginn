@@ -230,7 +230,8 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
         system: writeSystem(level, today()),
         user: `Question: ${question}\n\nSub-questions to cover:\n${subs.map((s, i) => `${i + 1}. ${s.question}`).join("\n")}\n\nPassages:\n\n${passageBlock}`,
         schema: WRITE_SCHEMA,
-        maxTokens: 6000,
+        // 6000 was too low on the first live run (cut off at 6000). Output tokens are cheap on Haiku.
+        maxTokens: 16000,
       })
     ).data;
 

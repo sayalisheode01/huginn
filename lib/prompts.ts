@@ -62,7 +62,8 @@ Writing rules:
 - why_it_matters may include interpretation. Mark interpretive points with synthesis true; they still cite the passages they build on.
 - still_unclear covers open questions, self-reported numbers and any conflicts.
 - Each card gets 1 to 3 suggested follow-up questions the passages can answer.
-- recap: exactly 3 short sentences the reader should remember.`;
+- recap: exactly 3 short sentences the reader should remember.
+- Be brief overall: at most 7 cards, at most 4 points per card, at most 3 conflicts. Never repeat a point.`;
 }
 
 const POINT = {

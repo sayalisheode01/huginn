@@ -51,13 +51,15 @@ export async function callStructured<T>(opts: {
   const inputTokens = res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0);
   const outputTokens = res.usage.output_tokens;
   const costUsd = costOf(opts.model, inputTokens, outputTokens);
+  // When output is cut off, keep the start and end of what was written so the failure can be diagnosed.
+  const cutOff = res.stop_reason === "max_tokens" ? { partial_start: text.slice(0, 3000), partial_end: text.slice(-1500), chars: text.length } : {};
   logStep(opts.runId, opts.step, {
     model: opts.model,
     inputTokens,
     outputTokens,
     costUsd,
     ms,
-    detail: { stop_reason: res.stop_reason, ...(opts.logDetail as object) },
+    detail: { stop_reason: res.stop_reason, ...cutOff, ...(opts.logDetail as object) },
   });
   if (res.stop_reason === "max_tokens") throw new Error(`Claude ran out of output tokens during "${opts.step}".`);
   let data: T;
