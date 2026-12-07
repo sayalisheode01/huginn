@@ -133,7 +133,8 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
     const searches = await Promise.all([
       // Primary-only search on the whole question, so company sources are always considered.
       exaSearch({
-        query: question,
+        // Privacy: send the planned topic, not the visitor's own wording.
+        query: plan.focus || plan.topic,
         includeDomains: tier1Domains(),
         startPublishedDate: plan.is_recent_news ? start : undefined,
         numResults: config.resultsPerQuery,
@@ -151,7 +152,7 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
       ),
       // Discovery search, unrestricted and without page text: finds domains we don't trust yet,
       // which go to the approval queue. Their content is never used.
-      exaSearch({ query: question, numResults: 8, text: false }).catch(() => ({ results: [], costUsd: 0 })),
+      exaSearch({ query: plan.focus || plan.topic, numResults: 8, text: false }).catch(() => ({ results: [], costUsd: 0 })),
     ]);
     const discovery = searches.pop()!;
     const searchCost = searches.reduce((a, s) => a + s.costUsd, 0) + discovery.costUsd;
@@ -190,7 +191,7 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
       costUsd: searchCost,
       ms: Date.now() - t1,
       detail: {
-        queries: [question, ...subs.map((s) => s.search_query)],
+        queries: [plan.focus || plan.topic, ...subs.map((s) => s.search_query)],
         results: searches.reduce((a, s) => a + s.results.length, 0),
         sources: sources.length,
         tier1: sources.filter((s) => s.tier === 1).length,
