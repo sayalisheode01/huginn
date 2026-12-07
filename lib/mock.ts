@@ -74,6 +74,8 @@ export function mockReply(step: string, user: string): unknown {
     return {
       topic: "Claude Fable 5.2",
       is_recent_news: true,
+      focus: "Claude Fable 5.2 and how it compares on price",
+      skipped: ["Mythos 5.2 access programs"],
       sub_questions: [
         { question: "What did Anthropic release?", search_query: "Claude Fable 5.2 release" },
         { question: "How does it compare with Opus 5.5 and GPT-6.2?", search_query: "Fable 5.2 vs GPT-6.2 Astra pricing benchmarks" },
@@ -116,7 +118,7 @@ export function mockReply(step: string, user: string): unknown {
   }
   if (step === "judge_coverage") {
     const kps = [...user.matchAll(/^(\d+)\. (.+)$/gm)];
-    return { results: kps.map((m) => ({ index: Number(m[1]), covered: Number(m[1]) % 2 === 0, evidence: "test" })) };
+    return { clarity: 4, unexplained_terms: ["FrontierCode"], results: kps.map((m) => ({ index: Number(m[1]), covered: Number(m[1]) % 2 === 0, evidence: "test" })) };
   }
   throw new Error("No mock reply for step " + step);
 }

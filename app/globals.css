@@ -215,3 +215,14 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 details summary { cursor: pointer; color: var(--accent); font-size: 13px; }
 
 .doc .trace > li { max-width: none; }
+
+/* Simpler cards: superscript citations, sources at the end of each card */
+.sup { font: 600 10px/1 var(--mono); vertical-align: super; margin-left: 2px; padding: 1px 4px; border-radius: 4px; border: 0; background: var(--accent-soft); color: var(--accent); cursor: pointer; }
+.sup.sel { background: var(--accent); color: var(--accent-ink); }
+.lede .sup { font-size: 11px; }
+.cardsrc { font-size: 12px; color: var(--muted); margin: 4px 0 0; border-top: 1px solid var(--line); padding-top: 10px; }
+.cardsrc a { color: var(--muted); }
+.skipped { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.pts li { font-size: 16px; }
+.sheet .sourcepanel { align-self: auto; }
+.pts .tag { display: inline-block; white-space: nowrap; margin-left: 6px; vertical-align: 1px; }

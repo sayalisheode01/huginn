@@ -39,7 +39,7 @@ server.registerTool(
     },
   },
   async ({ question, level }) => {
-    const p = await generatePath(question, { level: level ?? "mid", visitor: "mcp" });
+    const p = await generatePath(question, { level: level ?? "new", visitor: "mcp" });
     if (p.status === "insufficient_sources" && !p.cards.length)
       return { content: [{ type: "text", text: "Huginn couldn't find enough trusted sources to answer this, and it doesn't guess." }] };
     return { content: [{ type: "text", text: toMarkdown(p) }] };

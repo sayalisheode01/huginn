@@ -28,6 +28,8 @@ const golden = (JSON.parse(fs.readFileSync(path.join(__dirname, "golden.json"), 
 const COVERAGE_SCHEMA = {
   type: "object",
   properties: {
+    clarity: { type: "integer", enum: [1, 2, 3, 4, 5], description: "How easy the path is for a smart reader who doesn't know AI jargon: 5 = everything clear, 1 = full of unexplained jargon" },
+    unexplained_terms: { type: "array", items: { type: "string" }, description: "Technical terms or product names used without a plain explanation" },
     results: {
       type: "array",
       items: {
@@ -38,22 +40,22 @@ const COVERAGE_SCHEMA = {
       },
     },
   },
-  required: ["results"],
+  required: ["clarity", "unexplained_terms", "results"],
   additionalProperties: false,
 } as const;
 
 async function coverage(runId: string, text: string, keyPoints: string[]) {
-  const res = await callStructured<{ results: { index: number; covered: boolean; evidence: string }[] }>({
+  const res = await callStructured<{ clarity: number; unexplained_terms: string[]; results: { index: number; covered: boolean; evidence: string }[] }>({
     runId,
     step: "judge_coverage",
     model: judgeModel,
     system:
-      "You grade whether a learning path covers required key points. A key point is covered only if the path states it accurately (numbers and dates must match). Paraphrase is fine. Quote the evidence in under 20 words, or say 'missing'.",
+      "You grade a learning path. 1) Coverage: a key point is covered only if the path states it accurately (numbers and dates must match); paraphrase is fine; quote the evidence in under 20 words, or say 'missing'. 2) Clarity, for a smart professional who follows tech news but doesn't know AI jargon: score 1 to 5 and list every technical term or product name used without a plain explanation.",
     user: `Key points:\n${keyPoints.map((k, i) => `${i}. ${k}`).join("\n")}\n\nLearning path:\n${text}`,
     schema: COVERAGE_SCHEMA,
     maxTokens: 1500,
   });
-  return { covered: res.data.results.filter((r) => r.covered).length, detail: res.data.results, cost: res.costUsd };
+  return { covered: res.data.results.filter((r) => r.covered).length, detail: res.data.results, clarity: res.data.clarity, jargon: res.data.unexplained_terms, cost: res.costUsd };
 }
 
 function pathText(p: LearningPath) {
@@ -103,7 +105,7 @@ async function main() {
   const claimLines = ["model,question_id,claim_id,verdict,reason,your_rating"];
 
   for (const model of models) {
-    const acc = { questions: 0, supported: 0, claims: 0, covered: 0, keyPoints: 0, primary: 0, sources: 0, cost: 0, ms: 0, removed: 0, failed: 0 };
+    const acc = { questions: 0, supported: 0, claims: 0, covered: 0, keyPoints: 0, primary: 0, sources: 0, cost: 0, ms: 0, removed: 0, failed: 0, clarity: 0, jargon: 0 };
     for (const q of golden) {
       process.stdout.write(`${model} · ${q.id} … `);
       try {
@@ -121,9 +123,11 @@ async function main() {
         acc.cost += p.meta.costUsd;
         acc.ms += p.meta.ms;
         acc.removed += p.meta.removedClaims;
+        acc.clarity += cov.clarity;
+        acc.jargon += cov.jargon.length;
         for (const c of v.claims) claimLines.push([model, q.id, c.claim_id, c.verdict, JSON.stringify(c.reason), ""].join(","));
-        perQuestion.push({ model, id: q.id, pathId: p.id, status: p.status, claims, supported: v.supported, partial: v.partial, unsupported: v.unsupported, covered: cov.covered, keyPoints: q.key_points.length, coverageDetail: cov.detail, cost: p.meta.costUsd, seconds: p.meta.ms / 1000 });
-        console.log(`${v.supported}/${claims} supported, ${cov.covered}/${q.key_points.length} key points, $${p.meta.costUsd.toFixed(4)}`);
+        perQuestion.push({ model, id: q.id, pathId: p.id, status: p.status, claims, supported: v.supported, partial: v.partial, unsupported: v.unsupported, covered: cov.covered, keyPoints: q.key_points.length, coverageDetail: cov.detail, clarity: cov.clarity, unexplainedTerms: cov.jargon, cost: p.meta.costUsd, seconds: p.meta.ms / 1000 });
+        console.log(`${v.supported}/${claims} supported, ${cov.covered}/${q.key_points.length} key points, clarity ${cov.clarity}/5, $${p.meta.costUsd.toFixed(4)}`);
       } catch (e) {
         acc.failed++;
         console.log("FAILED: " + (e instanceof Error ? e.message : e));
@@ -141,6 +145,9 @@ async function main() {
       avgCost: acc.cost / n,
       avgSeconds: acc.ms / n / 1000,
       avgRemoved: acc.removed / n,
+      avgClaims: acc.claims / n,
+      clarity: acc.clarity / n,
+      unexplainedPerPath: acc.jargon / n,
     });
   }
 
@@ -171,10 +178,10 @@ async function main() {
   fs.writeFileSync(path.join(dir, "latest.json"), JSON.stringify(out, null, 2));
   fs.writeFileSync(path.join(dir, `${stamp}-claims.csv`), claimLines.join("\n"));
 
-  console.log("\n| Writer | Claims supported | Key points covered | Primary sources | Removed/path | Cost/path | Time |");
-  console.log("|---|---|---|---|---|---|---|");
-  for (const r of rows as { model: string; supportRate: number; coverage: number; primaryShare: number; avgRemoved: number; avgCost: number; avgSeconds: number }[])
-    console.log(`| ${r.model} | ${(r.supportRate * 100).toFixed(0)}% | ${(r.coverage * 100).toFixed(0)}% | ${(r.primaryShare * 100).toFixed(0)}% | ${r.avgRemoved.toFixed(1)} | $${r.avgCost.toFixed(4)} | ${r.avgSeconds.toFixed(0)}s |`);
+  console.log("\n| Writer | Claims supported | Key points covered | Clarity (1-5) | Unexplained terms/path | Claims/path | Primary sources | Removed/path | Cost/path | Time |");
+  console.log("|---|---|---|---|---|---|---|---|---|---|");
+  for (const r of rows as { model: string; supportRate: number; coverage: number; clarity: number; unexplainedPerPath: number; avgClaims: number; primaryShare: number; avgRemoved: number; avgCost: number; avgSeconds: number }[])
+    console.log(`| ${r.model} | ${(r.supportRate * 100).toFixed(0)}% | ${(r.coverage * 100).toFixed(0)}% | ${r.clarity.toFixed(1)} | ${r.unexplainedPerPath.toFixed(1)} | ${r.avgClaims.toFixed(0)} | ${(r.primaryShare * 100).toFixed(0)}% | ${r.avgRemoved.toFixed(1)} | $${r.avgCost.toFixed(4)} | ${r.avgSeconds.toFixed(0)}s |`);
   if (base) console.log(`| baseline: built-in web search | – | ${(base.coverage * 100).toFixed(0)}% | – | – | $${base.avgCost.toFixed(4)} | ${base.avgSeconds.toFixed(0)}s |`);
   console.log(`\nSaved evals/results/${stamp}.json and a claims CSV for hand-checking the judge.`);
 }

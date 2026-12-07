@@ -3,15 +3,20 @@
 
 export type Level = "new" | "mid" | "tech";
 export const LEVEL_TEXT: Record<Level, string> = {
-  new: "someone new to AI. Define any technical term in plain words the first time it appears.",
-  mid: "a mid-level product manager who knows common AI terms (model, tokens, benchmark, API) but not deep ML.",
+  new: "a smart professional, like a product manager, who follows tech news but doesn't know AI jargon. They know what ChatGPT and Claude are. They don't know terms like tokens, context window, benchmark names, model tiers or API pricing units.",
+  mid: "a product manager who knows common AI terms (model, tokens, benchmark, API) but not deep machine-learning details.",
   tech: "a technical product manager comfortable with APIs, benchmarks and architecture details.",
 };
 
+// Bump when prompts change in a way that should not reuse cached paths.
+export const PROMPT_VERSION = 2;
+
 // ---------- Plan ----------
 export const PLAN_SYSTEM = `You plan research for Huginn, a tool that helps people get up to speed on recent AI developments.
-Break the user's question into 3 to 5 sub-questions that together cover what they need to understand.
-Order them the way a learner needs them: what happened, how it differs from what came before or from competitors, why it matters, what is still unclear.
+
+First decide the focus. Pick the 1 to 3 things that matter most for the question and ignore minor updates (small feature tweaks, regional rollouts, niche products). If the question is broad (for example "what did a company release this month?"), focus on the biggest releases only and list the minor ones you are skipping in "skipped".
+
+Then break the focus into 3 to 4 sub-questions in the order a learner needs them: what happened, how it differs from what came before or from competitors, why it matters, what is still unclear.
 For each sub-question write a short web search query (under 12 words) that would find primary sources such as company announcements, docs or model cards.
 Never include personal details from the question in search queries. Keep queries about the public topic only.`;
 
@@ -20,6 +25,12 @@ export const PLAN_SCHEMA = {
   properties: {
     topic: { type: "string", description: "Short name of the topic, under 8 words" },
     is_recent_news: { type: "boolean" },
+    focus: { type: "string", description: "What the path will focus on, in plain words, under 15 words" },
+    skipped: {
+      type: "array",
+      description: "Minor items left out because the question was broad; short names, at most 5. Empty if nothing was skipped.",
+      items: { type: "string" },
+    },
     sub_questions: {
       type: "array",
       items: {
@@ -33,14 +44,16 @@ export const PLAN_SCHEMA = {
       },
     },
   },
-  required: ["topic", "is_recent_news", "sub_questions"],
+  required: ["topic", "is_recent_news", "focus", "skipped", "sub_questions"],
   additionalProperties: false,
 } as const;
 
 // ---------- Write ----------
-export function writeSystem(level: Level, today: string) {
+export function writeSystem(level: Level, today: string, focus: string) {
   return `You write learning paths for Huginn. Today is ${today}.
-A learning path is 5 to 7 short cards the reader swipes through to get up to speed. Write for ${LEVEL_TEXT[level]}
+A learning path is 4 or 5 short cards the reader scrolls through to get up to speed in about two minutes.
+Write for ${LEVEL_TEXT[level]}
+Focus only on: ${focus}. Leave out anything else, even if the passages mention it.
 
 Grounding rules (most important):
 - Use ONLY the numbered passages provided. Do not use your own memory for facts, numbers, dates, names or prices.
@@ -51,19 +64,30 @@ Grounding rules (most important):
 Source rules:
 - Passages are labeled [Tier 1 primary] (the company's own announcement or docs) or [Tier 2] (trusted coverage or independent evaluators).
 - For facts a company controls (prices, release dates, features, availability), cite a Tier 1 passage when one exists.
-- Benchmark numbers published by the company that makes the model are self-reported. Say so ("in Anthropic's own tests").
+- Benchmark numbers published by the company that makes the model are self-reported. Say so ("in OpenAI's own tests").
 - When passages disagree, do not pick one silently. Add an entry to "conflicts", mark the card with disagreement true, and show both claims with who said what. Use handling "primary_source_wins" only for facts the company controls; otherwise "show_both".
 - Use the passage dates. Don't call something new or recent if its source is old.
 
-Writing rules:
-- Lede first: each card's lede states the single most important point in one sentence (under 25 words).
-- 2 to 4 points per card, each under 30 words. Plain language. No hype words.
-- Card order: what_happened (or context, if the question isn't about news), then how_it_differs and/or comparison, then why_it_matters, and always end with still_unclear.
+Keep it short:
+- 4 or 5 cards in total. Each card has one lede and at most 2 points.
+- Lede: one sentence, under 20 words, the single most important thing on that card.
+- Points: one idea each, under 20 words. About 12 claims in the whole path.
+- No lists of product names. Mention a product name only if the reader needs it; otherwise describe what it does.
+- Never repeat a point.
+
+Keep it clear:
+- Use everyday words. Explain any technical term in a few plain words the first time it appears, or leave it out.
+- Prefer what it means for people over specs. "Costs about half as much" beats "$4 per million input tokens"; include the exact number only if it matters and explain the unit.
+- Name benchmarks only if needed, and say in plain words what they measure.
+- No hype words.
+
+Structure:
+- Card order: what_happened (or context, if the question isn't about news), then how_it_differs or comparison, then why_it_matters, and always end with still_unclear.
 - why_it_matters may include interpretation. Mark interpretive points with synthesis true; they still cite the passages they build on.
-- still_unclear covers open questions, self-reported numbers and any conflicts.
-- Each card gets 1 to 3 suggested follow-up questions the passages can answer.
-- recap: exactly 3 short sentences the reader should remember.
-- Be brief overall: at most 7 cards, at most 4 points per card, at most 3 conflicts. Never repeat a point.`;
+- still_unclear covers open questions, self-reported numbers and any conflicts, in at most 2 points.
+- Each card gets 1 or 2 suggested follow-up questions a curious newcomer would ask and the passages can answer.
+- recap: exactly 3 short, plain sentences the reader should remember.
+- At most 2 conflicts.`;
 }
 
 const POINT = {
@@ -164,7 +188,7 @@ export function followupSystem(level: Level, today: string) {
   return `You answer a follow-up question about one card of a Huginn learning path. Today is ${today}.
 Write for ${LEVEL_TEXT[level]}
 Use ONLY the numbered passages. Every point must cite the passage IDs that support it.
-Answer in 1 to 3 short points, each under 35 words, key point first.
+Answer in 1 to 3 short points, each under 25 words, key point first. Use everyday words and explain any technical term in a few plain words.
 If the passages don't answer the question, set can_answer to false and return no points. Do not guess.`;
 }
 

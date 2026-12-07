@@ -68,6 +68,9 @@ export interface LearningPath {
     checkedClaims: number;
     cached?: boolean;
     runId?: string;
+    promptVersion?: number;
+    focus?: string;
+    skipped?: string[];
   };
 }
 

@@ -41,7 +41,7 @@ export async function answerFollowup(
       runId,
       step: "answer",
       model,
-      system: followupSystem(opts.level ?? "mid", today()),
+      system: followupSystem(opts.level ?? "new", today()),
       user: `The reader is on this card: "${context}"\n\nTheir question: ${question}\n\nPassages:\n\n${block}`,
       schema: FOLLOWUP_SCHEMA,
       maxTokens: 1200,

@@ -23,6 +23,7 @@ import {
   VERIFY_SYSTEM,
   WRITE_SCHEMA,
   writeSystem,
+  PROMPT_VERSION,
   type Level,
 } from "./prompts";
 import type { Card, Conflict, LearningPath, Passage, ProgressEvent, Source } from "./types";
@@ -40,6 +41,8 @@ export interface GenerateOptions {
 interface Plan {
   topic: string;
   is_recent_news: boolean;
+  focus: string;
+  skipped: string[];
   sub_questions: { question: string; search_query: string }[];
 }
 interface Written {
@@ -71,7 +74,10 @@ export function findCachedPath(question: string, model: string): LearningPath | 
        and created_at >= datetime('now', ?) order by created_at desc limit 1`,
     )
     .get(normalizeQuestion(question), model, `-${config.cacheHours} hours`) as { json: string } | undefined;
-  return row ? (JSON.parse(row.json) as LearningPath) : null;
+  if (!row) return null;
+  const p = JSON.parse(row.json) as LearningPath;
+  // Paths written with older prompts aren't reused.
+  return p.meta.promptVersion === PROMPT_VERSION ? p : null;
 }
 
 export function getPath(id: string): LearningPath | null {
@@ -81,7 +87,7 @@ export function getPath(id: string): LearningPath | null {
 
 export async function generatePath(question: string, opts: GenerateOptions = {}): Promise<LearningPath> {
   const emit = opts.onProgress ?? (() => {});
-  const level = opts.level ?? "mid";
+  const level = opts.level ?? "new";
   const writerModel = opts.writerModel ?? config.writerModel();
   const doVerify = opts.verify ?? config.verify;
   const t0 = Date.now();
@@ -116,7 +122,7 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
       })
     ).data;
     logStep(runId, "plan_detail", { detail: plan });
-    const subs = plan.sub_questions.slice(0, 5);
+    const subs = plan.sub_questions.slice(0, 4);
     emit({ type: "step", step: "plan", detail: subs.map((s) => s.question).join(" · ") });
 
     // 2. RETRIEVE
@@ -211,7 +217,7 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
     emit({ type: "step", step: "rank", detail: `Picked the ${passages.length} most relevant passages` });
 
     if (!passages.length) {
-      const path = finalize(runId, question, writerModel, t0, {
+      const path = finalize(runId, question, writerModel, t0, plan, {
         status: "insufficient_sources",
         title: plan.topic,
         cards: [],
@@ -238,7 +244,7 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
         runId,
         step: "write",
         model: writerModel,
-        system: writeSystem(level, today()),
+        system: writeSystem(level, today(), plan.focus || question),
         user: `Question: ${question}\n\nSub-questions to cover:\n${subs.map((s, i) => `${i + 1}. ${s.question}`).join("\n")}\n\nPassages:\n\n${passageBlock}`,
         schema: WRITE_SCHEMA,
         // 6000 was too low on the first live run (cut off at 6000). Output tokens are cheap on Haiku.
@@ -270,7 +276,7 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
       .map((c) => ({ ...c, claims: c.claims.filter((cl) => cl.passage_ids.some((id) => pids.has(id))) }))
       .filter((c) => c.claims.length >= 2);
 
-    const path = finalize(runId, question, writerModel, t0, written, sources, passages, check.claims, removed);
+    const path = finalize(runId, question, writerModel, t0, plan, written, sources, passages, check.claims, removed);
     emit({ type: "done", path });
     return path;
   } catch (err) {
@@ -371,6 +377,7 @@ function finalize(
   question: string,
   model: string,
   t0: number,
+  plan: Plan,
   w: Written,
   sources: Source[],
   passages: Passage[],
@@ -400,7 +407,10 @@ function finalize(
     conflicts: w.conflicts,
     sources: usedSources,
     passages: usedPassages,
-    meta: { model, createdAt: new Date().toISOString(), costUsd: totals.c, ms, removedClaims: removed, checkedClaims: checked, runId },
+    meta: {
+      model, createdAt: new Date().toISOString(), costUsd: totals.c, ms, removedClaims: removed, checkedClaims: checked, runId,
+      promptVersion: PROMPT_VERSION, focus: plan.focus, skipped: plan.skipped.slice(0, 5),
+    },
   };
   getDb()
     .prepare("insert into paths (id, question, question_norm, model, status, json) values (?,?,?,?,?,?)")

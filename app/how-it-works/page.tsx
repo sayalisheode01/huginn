@@ -6,7 +6,7 @@ import { config } from "@/lib/config";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "How Huginn works" };
 
-type EvalRow = { model: string; questions: number; supportRate: number; coverage: number; primaryShare: number; avgCost: number; avgSeconds: number; avgRemoved: number };
+type EvalRow = { model: string; questions: number; supportRate: number; coverage: number; primaryShare: number; avgCost: number; avgSeconds: number; avgRemoved: number; clarity?: number };
 type EvalFile = { ranAt: string; rows: EvalRow[]; baseline?: { coverage: number; avgCost: number } | null };
 
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? "–" : `${Math.round(v * 100)}%`);
@@ -59,13 +59,13 @@ export default function HowItWorks() {
           {ev?.rows?.length ? (
             <>
               <div className="tablewrap"><table>
-                <thead><tr><th>Writer model</th><th>Questions</th><th>Claims supported</th><th>Key points covered</th><th>Primary sources</th><th>Removed per path</th><th>Cost per path</th><th>Time</th></tr></thead>
+                <thead><tr><th>Writer model</th><th>Questions</th><th>Claims supported</th><th>Key points covered</th><th>Clarity (1–5)</th><th>Primary sources</th><th>Removed per path</th><th>Cost per path</th><th>Time</th></tr></thead>
                 <tbody>{ev.rows.map((r) => (
-                  <tr key={r.model}><td>{r.model}</td><td className="num">{r.questions}</td><td className="num">{pct(r.supportRate)}</td><td className="num">{pct(r.coverage)}</td><td className="num">{pct(r.primaryShare)}</td><td className="num">{r.avgRemoved.toFixed(1)}</td><td className="num">${r.avgCost.toFixed(4)}</td><td className="num">{r.avgSeconds.toFixed(0)}s</td></tr>
+                  <tr key={r.model}><td>{r.model}</td><td className="num">{r.questions}</td><td className="num">{pct(r.supportRate)}</td><td className="num">{pct(r.coverage)}</td><td className="num">{r.clarity?.toFixed(1) ?? "–"}</td><td className="num">{pct(r.primaryShare)}</td><td className="num">{r.avgRemoved.toFixed(1)}</td><td className="num">${r.avgCost.toFixed(4)}</td><td className="num">{r.avgSeconds.toFixed(0)}s</td></tr>
                 ))}</tbody>
               </table></div>
               {ev.baseline && <p className="note">Baseline, Claude with Anthropic&apos;s built-in web search (one call, no Huginn pipeline): key points covered {pct(ev.baseline.coverage)}, ${ev.baseline.avgCost.toFixed(4)} per answer.</p>}
-              <p className="note">Run {new Date(ev.ranAt).toLocaleDateString()}. Golden set of hand-checked questions with required key points; claims judged by an LLM against their cited passages.</p>
+              <p className="note">Run {new Date(ev.ranAt).toLocaleDateString()}. Golden set of hand-checked questions with required key points; claims judged by an LLM against their cited passages; clarity judged for a reader who doesn&apos;t know AI jargon.</p>
             </>
           ) : <p className="note">Eval results appear here after running <code>npm run eval</code>.</p>}
         </section>

@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => ({}))) as { question?: string; level?: Level; topicUrl?: string; model?: string };
   const question = (body.question ?? "").trim().slice(0, 400);
   if (question.length < 5) return json({ error: "Ask a question of at least a few words." }, 400);
-  const level: Level = body.level === "new" || body.level === "tech" ? body.level : "mid";
+  const level: Level = body.level === "mid" || body.level === "tech" ? body.level : "new";
   const writerModel = (body.model && MODEL_ALIASES[body.model]) as ModelId | undefined;
   const visitor = visitorFrom(req);
 

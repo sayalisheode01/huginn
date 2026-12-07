@@ -12,7 +12,7 @@ interface Topic {
 interface Prefs { co: string[]; ty: string[]; src: "primary" | "mixed"; win: number; lvl: Level }
 interface Recent { id: string; title: string; card: number; total: number; ts: number }
 
-const DEFAULT_PREFS: Prefs = { co: ["Anthropic", "OpenAI", "Google", "Open models"], ty: ["Models", "Products", "Safety"], src: "mixed", win: 30, lvl: "mid" };
+const DEFAULT_PREFS: Prefs = { co: ["Anthropic", "OpenAI", "Google", "Open models"], ty: ["Models", "Products", "Safety"], src: "mixed", win: 30, lvl: "new" };
 const read = <T,>(k: string, fallback: T): T => {
   try { const v = localStorage.getItem(k); return v ? { ...fallback, ...JSON.parse(v) } : fallback; } catch { return fallback; }
 };
@@ -300,9 +300,9 @@ function Settings({ prefs, onChange, onDone }: { prefs: Prefs; onChange: (p: Pre
         {[7, 30, 60].map((d) => <Opt key={d} name="win" type="radio" checked={prefs.win === d} onChange={() => onChange({ ...prefs, win: d })} label={`${d} days`} />)}
       </div></fieldset>
       <fieldset><legend className="label">Your level</legend><div className="opts">
-        {([["new", "New to AI"], ["mid", "Mid-level PM"], ["tech", "Technical PM"]] as [Level, string][]).map(([v, l]) =>
+        {([["new", "Plain language (default)"], ["mid", "Some AI background"], ["tech", "Technical"]] as [Level, string][]).map(([v, l]) =>
           <Opt key={v} name="lvl" type="radio" checked={prefs.lvl === v} onChange={() => onChange({ ...prefs, lvl: v })} label={l} />)}
-      </div><p className="note">Changes how new paths are written.</p></fieldset>
+      </div><p className="note">Plain language explains every AI term. Changes how new paths are written.</p></fieldset>
       <div className="panel">
         <strong>How topics are ranked</strong>
         <ol style={{ margin: 0, paddingLeft: 18 }}>
@@ -387,31 +387,41 @@ function Reader({ path, level, onCard, onAsk }: { path: LearningPath; level: Lev
 
   const pick = (pid: string) => { setSel(pid); if (window.matchMedia("(max-width: 800px)").matches) setSheet(true); };
 
+  // Tiny superscript numbers after a sentence; tapping one shows the exact passage it relies on.
   const Cites = ({ ids }: { ids: string[] }) => {
     const bySource = new Map<string, string>();
     ids.forEach((pid) => { const s = passById.get(pid)?.sourceId; if (s && !bySource.has(s)) bySource.set(s, pid); });
     return (
-      <span className="cites">
+      <>
         {[...bySource.entries()].map(([sid, pid]) => {
           const s = srcById.get(sid)!;
           return (
-            <button key={sid} type="button" className={`cite${s.tier === 1 ? " p" : ""}${sel && ids.includes(sel) && passById.get(sel)?.sourceId === sid ? " sel" : ""}`}
-              onClick={() => pick(pid)} title={`${s.title} — show the passage`}>
-              {srcIndex.get(sid)} {s.label}{s.tier === 1 ? " · primary" : s.independent ? " · independent" : ""}
+            <button key={sid} type="button" className={`sup${sel && passById.get(sel)?.sourceId === sid && ids.includes(sel) ? " sel" : ""}`}
+              onClick={() => pick(pid)} title={`${s.label}: ${s.title}. Show the passage.`} aria-label={`Source ${srcIndex.get(sid)}: ${s.label}`}>
+              {srcIndex.get(sid)}
             </button>
           );
         })}
-      </span>
+      </>
+    );
+  };
+  // Sources used on one card, listed at its end.
+  const CardSources = ({ c }: { c: Card }) => {
+    const ids = [...c.lede_passage_ids, ...c.points.flatMap((p) => p.passage_ids)];
+    const srcs = [...new Set(ids.map((id) => passById.get(id)?.sourceId).filter(Boolean) as string[])].map((id) => srcById.get(id)!);
+    if (!srcs.length) return null;
+    return (
+      <p className="cardsrc">
+        Sources:{" "}
+        {srcs.map((s, i) => (
+          <span key={s.id}>{i > 0 && " · "}<a href={s.url} target="_blank" rel="noopener noreferrer">{srcIndex.get(s.id)} {s.label}</a>{s.tier === 1 ? " (company)" : s.independent ? " (independent)" : ""}</span>
+        ))}
+      </p>
     );
   };
   const PointLi = ({ p }: { p: Point }) => (
     <li>
-      <span>{p.text}</span>
-      <span className="cites">
-        <Cites ids={p.passage_ids} />
-        {p.synthesis && <span className="tag">Huginn&apos;s read</span>}
-        {p.verdict === "partial" && <span className="tag warn">partly supported</span>}
-      </span>
+      <span>{p.text}<Cites ids={p.passage_ids} />{p.synthesis && <span className="tag">our take</span>}</span>
     </li>
   );
 
@@ -509,6 +519,13 @@ function Reader({ path, level, onCard, onAsk }: { path: LearningPath; level: Lev
         <div>
           <p className="qline">You asked: <b>{path.question}</b></p>
           <h1 className="pathtitle">{path.title}</h1>
+          {path.meta.focus && <p className="note">Focused on: {path.meta.focus}</p>}
+          {path.meta.skipped && path.meta.skipped.length > 0 && (
+            <div className="skipped">
+              <span className="note">Also happened, not covered here:</span>
+              {path.meta.skipped.map((x) => <button key={x} type="button" className="chip" onClick={() => onAsk(`What is ${x}?`)}>{x}</button>)}
+            </div>
+          )}
           {path.status === "insufficient_sources" && <div className="banner">The sources only partly cover this question, so this path is shorter than usual.</div>}
         </div>
         <div className="feed">
@@ -518,16 +535,16 @@ function Reader({ path, level, onCard, onAsk }: { path: LearningPath; level: Lev
                 <span className="n">{i + 1}/{total}</span><span>{c.heading}</span>
                 {c.disagreement && <span className="tag warn">Sources disagree</span>}
               </div>
-              <h2 className="lede">{c.lede}</h2>
-              <Cites ids={c.lede_passage_ids} />
+              <h2 className="lede">{c.lede}<Cites ids={c.lede_passage_ids} /></h2>
               {c.points.length > 0 && <ul className="pts">{c.points.map((p, k) => <PointLi key={k} p={p} />)}</ul>}
               {c.kind === "still_unclear" && path.conflicts.length > 0 && path.conflicts.map((cf, k) => (
                 <div className="conf" key={k}>
                   <p className="label">Where sources disagree: {cf.topic}</p>
-                  {cf.claims.map((cl, j) => <div key={j}><span>{cl.text}</span> <Cites ids={cl.passage_ids} /></div>)}
+                  {cf.claims.map((cl, j) => <div key={j}>{cl.text}<Cites ids={cl.passage_ids} /></div>)}
                   <p className="note">{cf.handling === "primary_source_wins" ? "For facts the company controls, Huginn goes with the company's own source." : "Huginn shows both instead of picking one."}</p>
                 </div>
               ))}
+              <CardSources c={c} />
             </article>
           )).flatMap((el, i) => (answer && answer.card === i ? [el, <div key={"a" + i}>{answerBox}</div>] : [el]))}
           <article ref={(el) => { refs.current[path.cards.length] = el; }} data-i={path.cards.length} className={`card${cur === path.cards.length ? " on" : ""}`}>
