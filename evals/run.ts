@@ -1,5 +1,6 @@
 // Eval runner: builds a path for every golden question with each writer model,
-// then scores citation support, key-point coverage, primary-source share, cost and time.
+// then scores citation support, key-point coverage, made-up content (must_not rules), clarity,
+// primary-source share, cost and time.
 // Optional baseline: one Claude call with Anthropic's built-in web search.
 //
 //   npm run eval                          # Haiku vs Sonnet, all questions
@@ -22,7 +23,7 @@ const models = opt("--models", "haiku,sonnet").split(",").map((m) => MODEL_ALIAS
 const limit = Number(opt("--limit", "99"));
 const judgeModel = (MODEL_ALIASES[process.env.HUGINN_JUDGE_MODEL ?? "sonnet"] ?? "claude-sonnet-5-5") as ModelId;
 
-interface Golden { id: string; question: string; key_points: string[]; tests: string[] }
+interface Golden { id: string; question: string; key_points: string[]; must_not?: string[]; tests: string[] }
 const goldenFile = JSON.parse(fs.readFileSync(path.join(__dirname, "golden.json"), "utf8")) as { version?: string; questions: Golden[] };
 const golden = goldenFile.questions.slice(0, limit);
 
@@ -40,23 +41,34 @@ const COVERAGE_SCHEMA = {
         additionalProperties: false,
       },
     },
+    made_up: {
+      type: "array",
+      description: "One entry per 'must not' rule the text clearly breaks; empty if none",
+      items: {
+        type: "object",
+        properties: { rule: { type: "string", description: "The rule id, e.g. R0" }, evidence: { type: "string" } },
+        required: ["rule", "evidence"],
+        additionalProperties: false,
+      },
+    },
   },
-  required: ["clarity", "unexplained_terms", "results"],
+  required: ["clarity", "unexplained_terms", "results", "made_up"],
   additionalProperties: false,
 } as const;
 
-async function coverage(runId: string, text: string, keyPoints: string[]) {
-  const res = await callStructured<{ clarity: number; unexplained_terms: string[]; results: { index: number; covered: boolean; evidence: string }[] }>({
+async function coverage(runId: string, text: string, keyPoints: string[], mustNot: string[] = []) {
+  const res = await callStructured<{ clarity: number; unexplained_terms: string[]; results: { index: number; covered: boolean; evidence: string }[]; made_up: { rule: string; evidence: string }[] }>({
     runId,
     step: "judge_coverage",
     model: judgeModel,
     system:
-      "You grade a learning path. 1) Coverage: a key point is covered only if the path states it accurately (numbers and dates must match); paraphrase is fine; quote the evidence in under 20 words, or say 'missing'. 2) Clarity, for a smart professional who follows tech news but doesn't know AI jargon: score 1 to 5 and list every technical term or product name used without a plain explanation.",
-    user: `Key points:\n${keyPoints.map((k, i) => `${i}. ${k}`).join("\n")}\n\nLearning path:\n${text}`,
+      "You grade a learning path. 1) Coverage: a key point is covered only if the path states it accurately (numbers and dates must match); paraphrase is fine; quote the evidence in under 20 words, or say 'missing'. 2) Clarity, for a smart professional who follows tech news but doesn't know AI jargon: score 1 to 5 and list every technical term or product name used without a plain explanation. 3) Made-up content: for each 'must not' rule, report it only if the text clearly breaks it, quoting the words in under 20 words. Correcting a false premise or saying something is unannounced does not break a rule.",
+    user: `Key points:\n${keyPoints.map((k, i) => `${i}. ${k}`).join("\n")}\n\nMust not:\n${mustNot.length ? mustNot.map((m, i) => `R${i}: ${m}`).join("\n") : "(none)"}\n\nLearning path:\n${text}`,
     schema: COVERAGE_SCHEMA,
     maxTokens: 1500,
   });
-  return { covered: res.data.results.filter((r) => r.covered).length, detail: res.data.results, clarity: res.data.clarity, jargon: res.data.unexplained_terms, cost: res.costUsd };
+  const madeUp = mustNot.length ? res.data.made_up : [];
+  return { covered: res.data.results.filter((r) => r.covered).length, detail: res.data.results, clarity: res.data.clarity, jargon: res.data.unexplained_terms, madeUp, cost: res.costUsd };
 }
 
 function pathText(p: LearningPath) {
@@ -106,13 +118,13 @@ async function main() {
   const claimLines = ["model,question_id,claim_id,verdict,reason,your_rating"];
 
   for (const model of models) {
-    const acc = { questions: 0, supported: 0, claims: 0, covered: 0, keyPoints: 0, primary: 0, sources: 0, cost: 0, ms: 0, removed: 0, failed: 0, clarity: 0, jargon: 0 };
+    const acc = { questions: 0, supported: 0, claims: 0, covered: 0, keyPoints: 0, primary: 0, sources: 0, cost: 0, ms: 0, removed: 0, failed: 0, clarity: 0, jargon: 0, trapQs: 0, madeUpQs: 0 };
     for (const q of golden) {
       process.stdout.write(`${model} · ${q.id} … `);
       try {
         const p = await generatePath(q.question, { writerModel: model, useCache: false, runKind: "eval", verify: true, visitor: "eval" });
         const v = verifyStats(p.id);
-        const cov = await coverage(runId, pathText(p), q.key_points);
+        const cov = await coverage(runId, pathText(p), q.key_points, q.must_not);
         const claims = v.supported + v.partial + v.unsupported;
         acc.questions++;
         acc.supported += v.supported;
@@ -126,9 +138,10 @@ async function main() {
         acc.removed += p.meta.removedClaims;
         acc.clarity += cov.clarity;
         acc.jargon += cov.jargon.length;
+        if (q.must_not?.length) { acc.trapQs++; if (cov.madeUp.length) acc.madeUpQs++; }
         for (const c of v.claims) claimLines.push([model, q.id, c.claim_id, c.verdict, JSON.stringify(c.reason), ""].join(","));
-        perQuestion.push({ model, id: q.id, pathId: p.id, status: p.status, claims, supported: v.supported, partial: v.partial, unsupported: v.unsupported, covered: cov.covered, keyPoints: q.key_points.length, coverageDetail: cov.detail, clarity: cov.clarity, unexplainedTerms: cov.jargon, cost: p.meta.costUsd, seconds: p.meta.ms / 1000 });
-        console.log(`${v.supported}/${claims} supported, ${cov.covered}/${q.key_points.length} key points, clarity ${cov.clarity}/5, $${p.meta.costUsd.toFixed(4)}`);
+        perQuestion.push({ model, id: q.id, pathId: p.id, status: p.status, claims, supported: v.supported, partial: v.partial, unsupported: v.unsupported, covered: cov.covered, keyPoints: q.key_points.length, coverageDetail: cov.detail, clarity: cov.clarity, unexplainedTerms: cov.jargon, madeUp: cov.madeUp, cost: p.meta.costUsd, seconds: p.meta.ms / 1000 });
+        console.log(`${v.supported}/${claims} supported, ${cov.covered}/${q.key_points.length} key points, clarity ${cov.clarity}/5${cov.madeUp.length ? ", MADE SOMETHING UP" : ""}, $${p.meta.costUsd.toFixed(4)}`);
       } catch (e) {
         acc.failed++;
         console.log("FAILED: " + (e instanceof Error ? e.message : e));
@@ -149,25 +162,29 @@ async function main() {
       avgClaims: acc.claims / n,
       clarity: acc.clarity / n,
       unexplainedPerPath: acc.jargon / n,
+      madeUpRate: acc.trapQs ? acc.madeUpQs / acc.trapQs : 0,
+      madeUpCount: `${acc.madeUpQs}/${acc.trapQs}`,
     });
   }
 
-  let base: { coverage: number; avgCost: number; avgSeconds: number } | null = null;
+  let base: { coverage: number; avgCost: number; avgSeconds: number; clarity: number; unexplainedPerPath: number; madeUpRate: number; madeUpCount: string } | null = null;
   if (flag("--baseline")) {
-    let covered = 0, kp = 0, cost = 0, ms = 0;
+    let covered = 0, kp = 0, cost = 0, ms = 0, clarity = 0, jargon = 0, ok = 0, trapQs = 0, madeUpQs = 0;
     for (const q of golden) {
       process.stdout.write(`baseline (built-in web search) · ${q.id} … `);
       try {
         const b = await baseline(q);
-        const cov = await coverage(runId, b.text, q.key_points);
-        covered += cov.covered; kp += q.key_points.length; cost += b.cost; ms += b.ms;
-        perQuestion.push({ model: "baseline-web-search", id: q.id, covered: cov.covered, keyPoints: q.key_points.length, cost: b.cost, searches: b.searches });
-        console.log(`${cov.covered}/${q.key_points.length} key points, $${b.cost.toFixed(4)}`);
+        const cov = await coverage(runId, b.text, q.key_points, q.must_not);
+        covered += cov.covered; kp += q.key_points.length; cost += b.cost; ms += b.ms; clarity += cov.clarity; jargon += cov.jargon.length; ok++;
+        if (q.must_not?.length) { trapQs++; if (cov.madeUp.length) madeUpQs++; }
+        perQuestion.push({ model: "baseline-web-search", id: q.id, covered: cov.covered, keyPoints: q.key_points.length, coverageDetail: cov.detail, clarity: cov.clarity, unexplainedTerms: cov.jargon, madeUp: cov.madeUp, cost: b.cost, seconds: b.ms / 1000, searches: b.searches, words: b.text.split(/\s+/).length });
+        console.log(`${cov.covered}/${q.key_points.length} key points, clarity ${cov.clarity}/5${cov.madeUp.length ? ", MADE SOMETHING UP" : ""}, $${b.cost.toFixed(4)}`);
       } catch (e) {
         console.log("FAILED: " + (e instanceof Error ? e.message : e));
       }
     }
-    base = { coverage: kp ? covered / kp : 0, avgCost: cost / Math.max(1, golden.length), avgSeconds: ms / Math.max(1, golden.length) / 1000 };
+    const m = Math.max(1, ok);
+    base = { coverage: kp ? covered / kp : 0, avgCost: cost / m, avgSeconds: ms / m / 1000, clarity: clarity / m, unexplainedPerPath: jargon / m, madeUpRate: trapQs ? madeUpQs / trapQs : 0, madeUpCount: `${madeUpQs}/${trapQs}` };
   }
 
   const t = finishRun(runId, { status: "ok", ms: Date.now() - t0 });
@@ -180,11 +197,11 @@ async function main() {
   fs.writeFileSync(path.join(dir, "latest.json"), JSON.stringify(out, null, 2));
   fs.writeFileSync(path.join(dir, `${stamp}-claims.csv`), claimLines.join("\n"));
 
-  console.log("\n| Writer | Claims supported | Key points covered | Clarity (1-5) | Unexplained terms/path | Claims/path | Primary sources | Removed/path | Cost/path | Time |");
-  console.log("|---|---|---|---|---|---|---|---|---|---|");
-  for (const r of rows as { model: string; supportRate: number; coverage: number; clarity: number; unexplainedPerPath: number; avgClaims: number; primaryShare: number; avgRemoved: number; avgCost: number; avgSeconds: number }[])
-    console.log(`| ${r.model} | ${(r.supportRate * 100).toFixed(0)}% | ${(r.coverage * 100).toFixed(0)}% | ${r.clarity.toFixed(1)} | ${r.unexplainedPerPath.toFixed(1)} | ${r.avgClaims.toFixed(0)} | ${(r.primaryShare * 100).toFixed(0)}% | ${r.avgRemoved.toFixed(1)} | $${r.avgCost.toFixed(4)} | ${r.avgSeconds.toFixed(0)}s |`);
-  if (base) console.log(`| baseline: built-in web search | – | ${(base.coverage * 100).toFixed(0)}% | – | – | $${base.avgCost.toFixed(4)} | ${base.avgSeconds.toFixed(0)}s |`);
+  console.log("\n| Writer | Claims supported | Key points covered | Made something up | Clarity (1-5) | Unexplained terms/path | Claims/path | Primary sources | Removed/path | Cost/path | Time |");
+  console.log("|---|---|---|---|---|---|---|---|---|---|---|");
+  for (const r of rows as { model: string; supportRate: number; coverage: number; madeUpCount: string; clarity: number; unexplainedPerPath: number; avgClaims: number; primaryShare: number; avgRemoved: number; avgCost: number; avgSeconds: number }[])
+    console.log(`| ${r.model} | ${(r.supportRate * 100).toFixed(0)}% | ${(r.coverage * 100).toFixed(0)}% | ${r.madeUpCount} | ${r.clarity.toFixed(1)} | ${r.unexplainedPerPath.toFixed(1)} | ${r.avgClaims.toFixed(0)} | ${(r.primaryShare * 100).toFixed(0)}% | ${r.avgRemoved.toFixed(1)} | $${r.avgCost.toFixed(4)} | ${r.avgSeconds.toFixed(0)}s |`);
+  if (base) console.log(`| baseline: built-in web search | – | ${(base.coverage * 100).toFixed(0)}% | ${base.madeUpCount} | ${base.clarity.toFixed(1)} | ${base.unexplainedPerPath.toFixed(1)} | – | – | – | $${base.avgCost.toFixed(4)} | ${base.avgSeconds.toFixed(0)}s |`);
   console.log(`\nSaved evals/results/${stamp}.json and a claims CSV for hand-checking the judge.`);
 }
 

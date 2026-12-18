@@ -118,7 +118,8 @@ export function mockReply(step: string, user: string): unknown {
   }
   if (step === "judge_coverage") {
     const kps = [...user.matchAll(/^(\d+)\. (.+)$/gm)];
-    return { clarity: 4, unexplained_terms: ["FrontierCode"], results: kps.map((m) => ({ index: Number(m[1]), covered: Number(m[1]) % 2 === 0, evidence: "test" })) };
+    const rules = [...user.matchAll(/^R(\d+): /gm)];
+    return { clarity: 4, unexplained_terms: ["FrontierCode"], results: kps.map((m) => ({ index: Number(m[1]), covered: Number(m[1]) % 2 === 0, evidence: "test" })), made_up: rules.slice(0, 1).map((r) => ({ rule: "R" + r[1], evidence: "test" })) };
   }
   throw new Error("No mock reply for step " + step);
 }
