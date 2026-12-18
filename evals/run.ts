@@ -23,7 +23,8 @@ const limit = Number(opt("--limit", "99"));
 const judgeModel = (MODEL_ALIASES[process.env.HUGINN_JUDGE_MODEL ?? "sonnet"] ?? "claude-sonnet-5-5") as ModelId;
 
 interface Golden { id: string; question: string; key_points: string[]; tests: string[] }
-const golden = (JSON.parse(fs.readFileSync(path.join(__dirname, "golden.json"), "utf8")) as { questions: Golden[] }).questions.slice(0, limit);
+const goldenFile = JSON.parse(fs.readFileSync(path.join(__dirname, "golden.json"), "utf8")) as { version?: string; questions: Golden[] };
+const golden = goldenFile.questions.slice(0, limit);
 
 const COVERAGE_SCHEMA = {
   type: "object",
@@ -171,7 +172,7 @@ async function main() {
 
   const t = finishRun(runId, { status: "ok", ms: Date.now() - t0 });
   const settings = { stepThinking: process.env.HUGINN_STEP_THINKING ?? "off", verify: process.env.HUGINN_VERIFY ?? "on" };
-  const out = { ranAt: new Date().toISOString(), judgeModel, golden: "v0", settings, rows, baseline: base, perQuestion, judgeCost: t.c };
+  const out = { ranAt: new Date().toISOString(), judgeModel, golden: goldenFile.version ?? "unknown", settings, rows, baseline: base, perQuestion, judgeCost: t.c };
   const dir = path.join(__dirname, "results");
   fs.mkdirSync(dir, { recursive: true });
   const stamp = out.ranAt.slice(0, 16).replace(/[:T]/g, "-");

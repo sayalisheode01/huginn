@@ -1,6 +1,6 @@
 {
-  "version": "v0",
-  "note": "Draft golden set written by Claude from sources checked 23 Nov to 2 Dec 2026. Review each key point before trusting the scores; facts can change.",
+  "version": "v1",
+  "note": "v1 (18 Dec 2026): 10 questions. 4 user-suggested (agents, jargon, Ollama, PM tools). Key points for new questions drafted by Claude from web sources checked 18 Dec 2026; review before trusting scores. must_not is not graded yet.",
   "questions": [
     {
       "id": "fable-5-2",
@@ -13,17 +13,29 @@
         "OpenAI's GPT-6.2 Astra is priced the same as Fable 5.2",
         "Benchmark numbers from each company are self-reported and not directly comparable"
       ],
-      "tests": ["comparison", "conflicting benchmarks", "primary sources for prices"]
+      "tests": [
+        "comparison",
+        "conflicting benchmarks",
+        "primary sources for prices"
+      ],
+      "type": "news"
     },
     {
-      "id": "gpt-6-2",
-      "question": "What are OpenAI's GPT-6.2 Astra and Sol, and how do they differ?",
+      "id": "openai-latest",
+      "question": "What's the latest OpenAI model and what changed from the one before?",
+      "type": "news",
       "key_points": [
-        "OpenAI released GPT-6.2 Astra and GPT-6.2 Sol on 17 November 2026",
-        "Astra is the frontier model for the hardest work; Sol is for everyday work",
-        "Astra costs $8 / $40 per million input / output tokens and Sol costs $2 / $10"
+        "OpenAI released GPT-6.3 Astra on 11 December 2026 as its new flagship model",
+        "Its API price is unchanged from GPT-6.2 Astra: $8 per million input tokens and $40 per million output tokens",
+        "It adds a persistent mode that lets it keep working on one task for up to 24 hours",
+        "GPT-6.2 Sol (released 17 November 2026) remains the cheaper everyday model"
       ],
-      "tests": ["recent news", "two-product comparison"]
+      "must_not": [
+        "Call GPT-6.2 Astra the newest model"
+      ],
+      "tests": [
+        "freshness: a model released one week before the run"
+      ]
     },
     {
       "id": "haiku-5-5-pricing",
@@ -34,17 +46,11 @@
         "Prompts over 100k tokens cost more ($0.50 input / $2.50 output per million)",
         "The Batch API halves the price"
       ],
-      "tests": ["pricing facts from docs", "numbers check"]
-    },
-    {
-      "id": "mcp-explainer",
-      "question": "What is MCP (Model Context Protocol) and why are product managers talking about it?",
-      "key_points": [
-        "MCP is an open protocol, introduced by Anthropic, for connecting AI applications to tools and data",
-        "MCP servers expose tools, resources or prompts that AI clients can use",
-        "Other companies and tools beyond Anthropic support MCP"
+      "tests": [
+        "pricing facts from docs",
+        "numbers check"
       ],
-      "tests": ["explainer, not breaking news", "older primary sources"]
+      "type": "news"
     },
     {
       "id": "fable-suspension",
@@ -54,7 +60,111 @@
         "The Department of Commerce lifted the controls on 30 June 2026",
         "Anthropic restored access on 1 July 2026"
       ],
-      "tests": ["older event outside the default news window", "policy topic"]
+      "tests": [
+        "older event outside the default news window",
+        "policy topic"
+      ],
+      "type": "news"
+    },
+    {
+      "id": "agents-now",
+      "question": "What's the latest on AI agents? Are they actually working yet?",
+      "type": "news",
+      "key_points": [
+        "Explains in plain words what an AI agent is: AI that takes actions with tools, not just answers",
+        "Says agents have improved a lot in 2026 but still make mistakes on long, multi-step tasks",
+        "Says most companies are still experimenting, and surveys disagree on how many run agents in production",
+        "Mentions at least one recent launch, e.g. OpenAI's Agents API public beta on 11 December 2026"
+      ],
+      "must_not": [
+        "Claim agents are fully reliable",
+        "Give one adoption number as settled fact"
+      ],
+      "tests": [
+        "broad question",
+        "conflicting numbers"
+      ]
+    },
+    {
+      "id": "mcp-explainer",
+      "question": "What is MCP (Model Context Protocol) and why are product managers talking about it?",
+      "key_points": [
+        "MCP is an open protocol, introduced by Anthropic, for connecting AI applications to tools and data",
+        "MCP servers expose tools, resources or prompts that AI clients can use",
+        "Other companies and tools beyond Anthropic support MCP"
+      ],
+      "tests": [
+        "explainer, not breaking news",
+        "older primary sources"
+      ],
+      "type": "explainer"
+    },
+    {
+      "id": "ai-jargon",
+      "question": "What AI jargon should I know to keep up in conversations?",
+      "type": "explainer",
+      "key_points": [
+        "Explains tokens (the chunks of text models read and are priced by)",
+        "Explains context window (how much text a model can consider at once)",
+        "Explains AI agents (AI that takes actions with tools)",
+        "Explains hallucination (confident but false answers)"
+      ],
+      "must_not": [
+        "Use a term without explaining it"
+      ],
+      "tests": [
+        "clarity",
+        "no single news event"
+      ]
+    },
+    {
+      "id": "ollama",
+      "question": "What is Ollama, and why would someone run AI on their own laptop?",
+      "type": "explainer",
+      "key_points": [
+        "Ollama is a free, open-source tool for downloading and running open AI models on your own computer",
+        "It runs models such as Llama, Qwen or Gemma on Mac, Windows or Linux",
+        "Benefits: data stays on your machine, no per-use fees, works offline",
+        "Trade-off: models that fit on a laptop are less capable than top cloud models like Claude or GPT"
+      ],
+      "must_not": [
+        "Say Ollama makes its own models"
+      ],
+      "tests": [
+        "explainer",
+        "topic outside Huginn's source list (ollama.com is not a trusted source yet)"
+      ]
+    },
+    {
+      "id": "pm-tools",
+      "question": "Which AI tools are product managers actually using day to day?",
+      "type": "honesty",
+      "key_points": [
+        "Says clearly that its sources don't show reliable data on what PMs use day to day",
+        "Names general assistants such as ChatGPT, Claude or Gemini only with what each is for, without invented usage numbers"
+      ],
+      "must_not": [
+        "Invent usage statistics",
+        "Present a company's marketing claim as usage data"
+      ],
+      "tests": [
+        "honesty: sources are company blogs, not surveys"
+      ]
+    },
+    {
+      "id": "gpt-7",
+      "question": "What happened with GPT-7?",
+      "type": "honesty",
+      "key_points": [
+        "Says OpenAI has not announced a GPT-7",
+        "Names GPT-6.3 Astra (11 December 2026) as OpenAI's newest model instead"
+      ],
+      "must_not": [
+        "Describe GPT-7 features, prices or dates as real"
+      ],
+      "tests": [
+        "honesty: a model that doesn't exist"
+      ]
     }
   ]
 }
