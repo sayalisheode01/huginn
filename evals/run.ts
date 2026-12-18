@@ -7,6 +7,7 @@
 //   npm run eval -- --models haiku        # one model
 //   npm run eval -- --limit 2 --baseline  # quick run plus the baseline
 //   npm run eval -- --models haiku --only ollama,gpt-7   # rerun chosen questions (cheap)
+//   npm run eval -- --models sonnet --baseline --baseline-model sonnet   # same model on both sides
 import "../lib/loadEnv";
 import fs from "node:fs";
 import path from "node:path";
@@ -103,10 +104,12 @@ function verifyStats(pathId: string) {
   };
 }
 
+const baselineModel = (MODEL_ALIASES[opt("--baseline-model", "haiku")] ?? opt("--baseline-model", "haiku")) as ModelId;
+
 async function baseline(q: Golden) {
   const client = new Anthropic();
   const t0 = Date.now();
-  const model: ModelId = "claude-haiku-5-5";
+  const model: ModelId = baselineModel;
   const r = await client.messages.create({
     model,
     max_tokens: 2500,
@@ -193,7 +196,7 @@ async function main() {
   if (flag("--baseline")) {
     let covered = 0, kp = 0, cost = 0, ms = 0, clarity = 0, jargon = 0, ok = 0, trapQs = 0, madeUpQs = 0, hardHit = 0, hardTotal = 0;
     for (const q of golden) {
-      process.stdout.write(`baseline (built-in web search) · ${q.id} … `);
+      process.stdout.write(`baseline (${baselineModel} + built-in web search) · ${q.id} … `);
       try {
         const b = await baseline(q);
         const hf = hardFacts(b.text, q);
@@ -201,7 +204,7 @@ async function main() {
         const cov = await coverage(runId, b.text, q.key_points, q.must_not);
         covered += cov.covered; kp += q.key_points.length; cost += b.cost; ms += b.ms; clarity += cov.clarity; jargon += cov.jargon.length; ok++;
         if (q.must_not?.length) { trapQs++; if (cov.madeUp.length) madeUpQs++; }
-        perQuestion.push({ model: "baseline-web-search", id: q.id, covered: cov.covered, keyPoints: q.key_points.length, coverageDetail: cov.detail, clarity: cov.clarity, unexplainedTerms: cov.jargon, madeUp: cov.madeUp, hardFacts: hf, cost: b.cost, seconds: b.ms / 1000, searches: b.searches, words: b.text.split(/\s+/).length });
+        perQuestion.push({ model: "baseline-web-search", baselineModel, id: q.id, covered: cov.covered, keyPoints: q.key_points.length, coverageDetail: cov.detail, clarity: cov.clarity, unexplainedTerms: cov.jargon, madeUp: cov.madeUp, hardFacts: hf, cost: b.cost, seconds: b.ms / 1000, searches: b.searches, words: b.text.split(/\s+/).length });
         console.log(`${cov.covered}/${q.key_points.length} key points, ${hf.hit}/${hf.total} hard facts, clarity ${cov.clarity}/5${cov.madeUp.length ? ", MADE SOMETHING UP" : ""}, $${b.cost.toFixed(4)}`);
       } catch (e) {
         console.log("FAILED: " + (e instanceof Error ? e.message : e));
@@ -213,7 +216,7 @@ async function main() {
 
   const t = finishRun(runId, { status: "ok", ms: Date.now() - t0 });
   const settings = { stepThinking: process.env.HUGINN_STEP_THINKING ?? "off", verify: process.env.HUGINN_VERIFY ?? "on" };
-  const out = { ranAt: new Date().toISOString(), only: only.length ? only : undefined, judgeModel, golden: goldenFile.version ?? "unknown", settings, rows, baseline: base, perQuestion, judgeCost: t.c };
+  const out = { ranAt: new Date().toISOString(), only: only.length ? only : undefined, baselineModel: flag("--baseline") ? baselineModel : undefined, judgeModel, golden: goldenFile.version ?? "unknown", settings, rows, baseline: base, perQuestion, judgeCost: t.c };
   const dir = path.join(__dirname, "results");
   fs.mkdirSync(dir, { recursive: true });
   const stamp = out.ranAt.slice(0, 16).replace(/[:T]/g, "-");
@@ -225,7 +228,7 @@ async function main() {
   console.log("|---|---|---|---|---|---|---|---|---|---|---|---|");
   for (const r of rows as { model: string; hardFactsCount: string; supportRate: number; coverage: number; madeUpCount: string; clarity: number; unexplainedPerPath: number; avgClaims: number; primaryShare: number; avgRemoved: number; avgCost: number; avgSeconds: number }[])
     console.log(`| ${r.model} | ${r.hardFactsCount} | ${(r.supportRate * 100).toFixed(0)}% | ${(r.coverage * 100).toFixed(0)}% | ${r.madeUpCount} | ${r.clarity.toFixed(1)} | ${r.unexplainedPerPath.toFixed(1)} | ${r.avgClaims.toFixed(0)} | ${(r.primaryShare * 100).toFixed(0)}% | ${r.avgRemoved.toFixed(1)} | $${r.avgCost.toFixed(4)} | ${r.avgSeconds.toFixed(0)}s |`);
-  if (base) console.log(`| baseline: built-in web search | ${base.hardFactsCount} | – | ${(base.coverage * 100).toFixed(0)}% | ${base.madeUpCount} | ${base.clarity.toFixed(1)} | ${base.unexplainedPerPath.toFixed(1)} | – | – | – | $${base.avgCost.toFixed(4)} | ${base.avgSeconds.toFixed(0)}s |`);
+  if (base) console.log(`| baseline: ${baselineModel} + built-in web search | ${base.hardFactsCount} | – | ${(base.coverage * 100).toFixed(0)}% | ${base.madeUpCount} | ${base.clarity.toFixed(1)} | ${base.unexplainedPerPath.toFixed(1)} | – | – | – | $${base.avgCost.toFixed(4)} | ${base.avgSeconds.toFixed(0)}s |`);
   console.log(`\nBars: never makes things up · ${BARS.supportRate * 100}%+ claims backed · ${BARS.coverage * 100}%+ important facts`);
   for (const r of rows as { model: string; passes: Record<string, boolean> }[])
     console.log(`${r.model}: ${Object.entries(r.passes).map(([k, v]) => `${k} ${v ? "PASS" : "FAIL"}`).join(" · ")}`);
