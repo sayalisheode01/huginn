@@ -93,3 +93,10 @@ Add this to Claude Desktop's config (Settings → Developer → Edit Config), th
 ## Security
 
 API keys live only in `.env.local` on your machine (and later in hosting environment variables). They are never committed. Please don't enter personal or confidential information in questions.
+
+
+## Copyright
+
+© 2026 Sayali Sheode. All rights reserved.
+
+This code is not licensed for reuse. You may view it on GitHub, but you may not copy, modify or redistribute it without written permission.
