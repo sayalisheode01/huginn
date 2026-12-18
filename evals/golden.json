@@ -4,13 +4,13 @@
   "questions": [
     {
       "id": "fable-5-2",
-      "question": "What did Anthropic release with Claude Fable 5.2, and how does it compare with Opus 5.5 and OpenAI's GPT-6.2?",
+      "question": "What did Anthropic release with Claude Fable 5.2, and how does it compare with Opus 5.5 and OpenAI's latest model?",
       "key_points": [
         "Claude Fable 5.2 was released on 9 November 2026",
         "Claude Mythos 5.2 is the same model with fewer safeguards, available only to vetted organizations",
         "Fable 5.2 costs $8 per million input tokens and $40 per million output tokens",
         "Anthropic recommends Opus 5.5 as the starting point for most work, and Opus 5.5 costs half as much as Fable 5.2",
-        "OpenAI's GPT-6.2 Astra is priced the same as Fable 5.2",
+        "OpenAI's latest model, GPT-6.3 Astra, is priced the same as Fable 5.2 ($8 / $40 per million input / output tokens)",
         "Benchmark numbers from each company are self-reported and not directly comparable"
       ],
       "tests": [
