@@ -123,7 +123,7 @@ export default function HuginnApp() {
           if (e.type === "step") { setActiveStep(e.step); setSteps((s) => ({ ...s, [e.step]: e.detail ?? "" })); }
           if (e.type === "error") { setErrorRun(e.runId ?? null); throw new Error(e.message); }
           if (e.type === "done") {
-            setPath(e.path); setView("path");
+            setPath(e.path); setView("path"); setQuestion(""); // clear the box; keep it on errors so people can retry
             history.pushState(null, "", `/?path=${e.path.id}`);
             remember(e.path, 0);
           }
