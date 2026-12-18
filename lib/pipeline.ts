@@ -169,6 +169,8 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
     ]);
     const searchCost = searches.reduce((a, s) => a + s.costUsd, 0);
 
+    // Eval trace: everything search returned, so evals can see where a fact got lost.
+    const traceSearchText = opts.runKind === "eval" ? (searches.flatMap((s) => s.results) as ExaResult[]).map((r) => `${r.title ?? ""}\n${r.text ?? ""}`).join("\n\n") : "";
     const seen = new Set<string>();
     const sources: Source[] = [];
     const raw: { sourceId: string; text: string }[] = [];
@@ -255,7 +257,7 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
         runId,
         step: "write",
         model: writerModel,
-        system: writeSystem(level, today(), plan.focus || question),
+        system: writeSystem(level, today(), plan.focus || question, config.pointsPerCard),
         user: `Question: ${question}\n\nSub-questions to cover:\n${subs.map((s, i) => `${i + 1}. ${s.question}`).join("\n")}\n\nPassages:\n\n${passageBlock}`,
         schema: WRITE_SCHEMA,
         thinking: config.fastSteps ? "off" : "default",
@@ -275,6 +277,9 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
     // Did every key fact the writer listed make it into the cards? (Observability: logged, not enforced.)
     logStep(runId, "key_facts", { detail: keyFactsCheck(written) });
 
+    const cardText = (cards: Card[]) => cards.map((c) => [c.heading, c.lede, ...c.points.map((p) => p.text)].join("\n")).join("\n\n");
+    const traceBeforeVerify = cardText(written.cards) + "\n\nRecap: " + written.recap.join(" ");
+
     // 6. VERIFY (second model call) and prune
     let removed = 0;
     if (doVerify) {
@@ -290,6 +295,17 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
       .map((c) => ({ ...c, claims: c.claims.filter((cl) => cl.passage_ids.some((id) => pids.has(id))) }))
       .filter((c) => c.claims.length >= 2);
 
+    if (opts.runKind === "eval") {
+      logStep(runId, "trace", {
+        detail: {
+          search: traceSearchText,
+          passages: passages.map((p) => p.text).join("\n\n"),
+          keyFacts: (written.key_facts ?? []).map((k) => k.fact).join("\n"),
+          cards: traceBeforeVerify,
+          pointsPerCard: config.pointsPerCard,
+        },
+      });
+    }
     const path = finalize(runId, question, writerModel, t0, plan, written, sources, passages, check.claims, removed);
     emit({ type: "done", path });
     return path;

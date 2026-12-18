@@ -90,6 +90,22 @@ function pathText(p: LearningPath) {
     .join("\n\n");
 }
 
+// Where did each hard fact get lost? Checks it at every pipeline stage (code only, free).
+const STAGES = ["search", "ranking", "keyFacts", "cards", "factCheck"] as const;
+function funnel(pathId: string, finalText: string, q: Golden) {
+  const groups = q.must_contain ?? [];
+  if (!groups.length) return null;
+  const run = getDb().prepare("select id from runs where path_id = ? and status != 'cached' order by created_at desc limit 1").get(pathId) as { id: string } | undefined;
+  const row = run && (getDb().prepare("select detail from steps where run_id = ? and step = 'trace'").get(run.id) as { detail: string } | undefined);
+  if (!row) return null;
+  const t = JSON.parse(row.detail) as { search: string; passages: string; keyFacts: string; cards: string };
+  const texts = { search: t.search, ranking: t.passages, keyFacts: t.keyFacts, cards: t.cards, factCheck: finalText };
+  return groups.map((g) => {
+    const lostAt = STAGES.find((st) => hardFacts(texts[st], { must_contain: [g] }).hit === 0) ?? "kept";
+    return { fact: g[0], lostAt };
+  });
+}
+
 function verifyStats(pathId: string) {
   const run = getDb().prepare("select id from runs where path_id = ? and status != 'cached' order by created_at desc limit 1").get(pathId) as { id: string } | undefined;
   if (!run) return { supported: 0, partial: 0, unsupported: 0, claims: [] as { claim_id: string; verdict: string; reason: string }[] };
@@ -132,7 +148,7 @@ async function main() {
   const claimLines = ["model,question_id,claim_id,verdict,reason,your_rating"];
 
   for (const model of models) {
-    const acc = { questions: 0, supported: 0, claims: 0, covered: 0, keyPoints: 0, primary: 0, sources: 0, cost: 0, ms: 0, removed: 0, failed: 0, clarity: 0, jargon: 0, trapQs: 0, madeUpQs: 0, hardHit: 0, hardTotal: 0, forbidden: 0 };
+    const acc = { questions: 0, supported: 0, claims: 0, covered: 0, keyPoints: 0, primary: 0, sources: 0, cost: 0, ms: 0, removed: 0, failed: 0, clarity: 0, jargon: 0, trapQs: 0, madeUpQs: 0, hardHit: 0, hardTotal: 0, forbidden: 0, lost: {} as Record<string, number> };
     for (const q of golden) {
       process.stdout.write(`${model} · ${q.id} … `);
       try {
@@ -156,8 +172,10 @@ async function main() {
         acc.jargon += cov.jargon.length;
         if (q.must_not?.length) { acc.trapQs++; if (cov.madeUp.length) acc.madeUpQs++; }
         acc.hardHit += hf.hit; acc.hardTotal += hf.total; acc.forbidden += hf.forbidden.length;
+        const fn = funnel(p.id, text, q);
+        for (const f of fn ?? []) acc.lost[f.lostAt] = (acc.lost[f.lostAt] ?? 0) + 1;
         for (const c of v.claims) claimLines.push([model, q.id, c.claim_id, c.verdict, JSON.stringify(c.reason), ""].join(","));
-        perQuestion.push({ model, id: q.id, pathId: p.id, status: p.status, claims, supported: v.supported, partial: v.partial, unsupported: v.unsupported, covered: cov.covered, keyPoints: q.key_points.length, coverageDetail: cov.detail, clarity: cov.clarity, unexplainedTerms: cov.jargon, madeUp: cov.madeUp, hardFacts: hf, cost: p.meta.costUsd, seconds: p.meta.ms / 1000 });
+        perQuestion.push({ model, id: q.id, pathId: p.id, status: p.status, claims, supported: v.supported, partial: v.partial, unsupported: v.unsupported, covered: cov.covered, keyPoints: q.key_points.length, coverageDetail: cov.detail, clarity: cov.clarity, unexplainedTerms: cov.jargon, madeUp: cov.madeUp, hardFacts: hf, funnel: fn, cost: p.meta.costUsd, seconds: p.meta.ms / 1000 });
         console.log(`${v.supported}/${claims} supported, ${cov.covered}/${q.key_points.length} key points, ${hf.hit}/${hf.total} hard facts${hf.missing.length ? ` (missing: ${hf.missing.join("; ")})` : ""}${hf.forbidden.length ? ` FORBIDDEN: ${hf.forbidden.join("; ")}` : ""}, clarity ${cov.clarity}/5${cov.madeUp.length ? ", MADE SOMETHING UP" : ""}, $${p.meta.costUsd.toFixed(4)}`);
       } catch (e) {
         acc.failed++;
@@ -184,6 +202,7 @@ async function main() {
       hardFacts: acc.hardTotal ? acc.hardHit / acc.hardTotal : 0,
       hardFactsCount: `${acc.hardHit}/${acc.hardTotal}`,
       forbiddenHits: acc.forbidden,
+      hardFactFunnel: acc.lost,
       passes: {
         neverMadeUp: acc.madeUpQs + acc.forbidden === BARS.madeUp,
         backedBySource: (acc.claims ? acc.supported / acc.claims : 0) >= BARS.supportRate,
@@ -215,7 +234,7 @@ async function main() {
   }
 
   const t = finishRun(runId, { status: "ok", ms: Date.now() - t0 });
-  const settings = { stepThinking: process.env.HUGINN_STEP_THINKING ?? "off", verify: process.env.HUGINN_VERIFY ?? "on" };
+  const settings = { stepThinking: process.env.HUGINN_STEP_THINKING ?? "off", verify: process.env.HUGINN_VERIFY ?? "on", pointsPerCard: process.env.HUGINN_POINTS_PER_CARD ?? "2" };
   const out = { ranAt: new Date().toISOString(), only: only.length ? only : undefined, baselineModel: flag("--baseline") ? baselineModel : undefined, judgeModel, golden: goldenFile.version ?? "unknown", settings, rows, baseline: base, perQuestion, judgeCost: t.c };
   const dir = path.join(__dirname, "results");
   fs.mkdirSync(dir, { recursive: true });
@@ -229,6 +248,9 @@ async function main() {
   for (const r of rows as { model: string; hardFactsCount: string; supportRate: number; coverage: number; madeUpCount: string; clarity: number; unexplainedPerPath: number; avgClaims: number; primaryShare: number; avgRemoved: number; avgCost: number; avgSeconds: number }[])
     console.log(`| ${r.model} | ${r.hardFactsCount} | ${(r.supportRate * 100).toFixed(0)}% | ${(r.coverage * 100).toFixed(0)}% | ${r.madeUpCount} | ${r.clarity.toFixed(1)} | ${r.unexplainedPerPath.toFixed(1)} | ${r.avgClaims.toFixed(0)} | ${(r.primaryShare * 100).toFixed(0)}% | ${r.avgRemoved.toFixed(1)} | $${r.avgCost.toFixed(4)} | ${r.avgSeconds.toFixed(0)}s |`);
   if (base) console.log(`| baseline: ${baselineModel} + built-in web search | ${base.hardFactsCount} | – | ${(base.coverage * 100).toFixed(0)}% | ${base.madeUpCount} | ${base.clarity.toFixed(1)} | ${base.unexplainedPerPath.toFixed(1)} | – | – | – | $${base.avgCost.toFixed(4)} | ${base.avgSeconds.toFixed(0)}s |`);
+  console.log("\nWhere hard facts were lost (first stage they're missing from):");
+  for (const r of rows as { model: string; hardFactFunnel: Record<string, number> }[])
+    console.log(`${r.model}: ${[...STAGES, "kept"].map((st) => `${st} ${r.hardFactFunnel[st] ?? 0}`).join(" · ")}`);
   console.log(`\nBars: never makes things up · ${BARS.supportRate * 100}%+ claims backed · ${BARS.coverage * 100}%+ important facts`);
   for (const r of rows as { model: string; passes: Record<string, boolean> }[])
     console.log(`${r.model}: ${Object.entries(r.passes).map(([k, v]) => `${k} ${v ? "PASS" : "FAIL"}`).join(" · ")}`);

@@ -49,7 +49,8 @@ export const PLAN_SCHEMA = {
 } as const;
 
 // ---------- Write ----------
-export function writeSystem(level: Level, today: string, focus: string) {
+export function writeSystem(level: Level, today: string, focus: string, pointsPerCard = 2) {
+  const claimsLow = 4 * (1 + pointsPerCard), claimsHigh = 5 * (1 + pointsPerCard);
   return `You write learning paths for Huginn. Today is ${today}.
 A learning path is 4 or 5 short cards the reader scrolls through to get up to speed in about two minutes.
 Write for ${LEVEL_TEXT[level]}
@@ -85,8 +86,8 @@ Key facts (write these first):
 - Never replace an exact fact with a vague one ("fivefold", "much cheaper", "a US rule").
 
 Keep it short:
-- 4 or 5 cards in total. Each card has one lede and at most 2 points.
-- Ledes and points: one idea each, under 25 words. About 12 to 15 claims in the whole path.
+- 4 or 5 cards in total. Each card has one lede and at most ${pointsPerCard} points.
+- Ledes and points: one idea each, under 25 words. About ${claimsLow} to ${claimsHigh} claims in the whole path.
 - A short list (up to 4 names) is fine when the question is who supports or uses something.
 - Never repeat a point.
 

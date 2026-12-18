@@ -36,6 +36,8 @@ export const config = {
   passageChars: 700,
   passagesPerSubQuestion: 8,
   maxPassages: 48,
+  // Points per card (besides the lede). 2 = short cards (after the 7 Dec 'too dense' feedback). Eval knob.
+  pointsPerCard: Math.min(4, Math.max(1, Number(process.env.HUGINN_POINTS_PER_CARD ?? 2))),
 
   // Skip hidden reasoning on simple steps (write, plan, follow-ups, labels). Set to "on" to compare in evals.
   fastSteps: (process.env.HUGINN_STEP_THINKING ?? "off") !== "on",
