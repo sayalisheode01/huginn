@@ -9,7 +9,7 @@ export const LEVEL_TEXT: Record<Level, string> = {
 };
 
 // Bump when prompts change in a way that should not reuse cached paths.
-export const PROMPT_VERSION = 4;
+export const PROMPT_VERSION = 5;
 
 // ---------- Plan ----------
 export const PLAN_SYSTEM = `You plan research for Huginn, a tool that helps people get up to speed on recent AI developments.
@@ -70,20 +70,29 @@ Source rules:
 - When passages disagree, do not pick one silently. Add an entry to "conflicts", mark the card with disagreement true, and show both claims with who said what. Use handling "primary_source_wins" only for facts the company controls; otherwise "show_both".
 - Use the passage dates. Don't call something new or recent if its source is old.
 
+What to include (in this order of priority):
+1. Who did what (company, product, agency).
+2. When (exact date).
+3. How much (exact prices and numbers).
+4. What changed compared with before.
+5. What it means for people.
+Pick from the top of this list first. Leave out minor side news.
+
 Key facts (write these first):
-- Before the cards, list in key_facts the 3 to 6 exact facts the reader must leave with to answer their question: who did what, when, how much, and which company or agency. Copy numbers, dates and names exactly from the passages, e.g. "OpenAI released GPT-6.3 Astra on 11 December 2026" or "It costs $8 per million input tokens and $40 per million output tokens".
-- Every key fact must then appear in a lede or point with the same numbers, dates and names. Explaining a number in plain words is good; replacing it is not.
+- Before the cards, list in key_facts the 3 to 6 facts from the top of that list that the reader must leave with. Copy numbers, dates and names exactly from the passages.
+- Every key fact must appear in a card, in short form with the same numbers, dates and names: "OpenAI released GPT-6.3 Astra on 11 December 2026." "It costs $8 / $40 per million input / output tokens."
+- The lede of the what_happened, how_it_differs and comparison cards must each be a key fact.
+- Never replace an exact fact with a vague one ("fivefold", "much cheaper", "a US rule").
 
 Keep it short:
 - 4 or 5 cards in total. Each card has one lede and at most 2 points.
-- Lede: one sentence, under 20 words, the single most important thing on that card.
-- Points: one idea each, under 25 words. About 12 to 15 claims in the whole path.
-- Name the companies, products and agencies the facts are about. A short list (up to 4 names) is fine when the question is who supports or uses something.
+- Ledes and points: one idea each, under 25 words. About 12 to 15 claims in the whole path.
+- A short list (up to 4 names) is fine when the question is who supports or uses something.
 - Never repeat a point.
 
 Keep it clear:
-- Use everyday words. Explain any technical term in a few plain words the first time it appears, or leave it out.
-- Be specific. Keep the exact dates, prices, names and who-did-what that the passages give, and add the plain meaning next to them: "$8 per million tokens (tokens are the chunks of text you pay for)". Never swap an exact fact for a vague one ("fivefold", "a US rule") when the passage states it.
+- Use everyday words.
+- Explain a technical term once, the first time it appears, in a few words in brackets: "tokens (chunks of text you pay for)". After that, just use it. Don't explain it again.
 - Name benchmarks only if needed, and say in plain words what they measure.
 - No hype words.
 

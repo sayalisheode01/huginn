@@ -23,6 +23,9 @@ const flag = (n: string) => argv.includes(n);
 const opt = (n: string, d: string) => (argv.indexOf(n) >= 0 ? argv[argv.indexOf(n) + 1] : d);
 const models = opt("--models", "haiku,sonnet").split(",").map((m) => MODEL_ALIASES[m.trim()] ?? (m.trim() as ModelId));
 const limit = Number(opt("--limit", "99"));
+// Pass bars (agreed 18 Dec 2026): never makes things up, >= 80% of claims backed by a source,
+// >= 75% of important facts (key points) included. Among options that pass: clearer wins, then cheaper.
+const BARS = { madeUp: 0, supportRate: 0.8, coverage: 0.75 };
 const judgeModel = (MODEL_ALIASES[process.env.HUGINN_JUDGE_MODEL ?? "sonnet"] ?? "claude-sonnet-5-5") as ModelId;
 
 interface Golden { id: string; question: string; key_points: string[]; must_not?: string[]; must_contain?: string[][]; must_not_match?: string[]; tests: string[] }
@@ -178,6 +181,11 @@ async function main() {
       hardFacts: acc.hardTotal ? acc.hardHit / acc.hardTotal : 0,
       hardFactsCount: `${acc.hardHit}/${acc.hardTotal}`,
       forbiddenHits: acc.forbidden,
+      passes: {
+        neverMadeUp: acc.madeUpQs + acc.forbidden === BARS.madeUp,
+        backedBySource: (acc.claims ? acc.supported / acc.claims : 0) >= BARS.supportRate,
+        importantFacts: (acc.keyPoints ? acc.covered / acc.keyPoints : 0) >= BARS.coverage,
+      },
     });
   }
 
@@ -218,6 +226,9 @@ async function main() {
   for (const r of rows as { model: string; hardFactsCount: string; supportRate: number; coverage: number; madeUpCount: string; clarity: number; unexplainedPerPath: number; avgClaims: number; primaryShare: number; avgRemoved: number; avgCost: number; avgSeconds: number }[])
     console.log(`| ${r.model} | ${r.hardFactsCount} | ${(r.supportRate * 100).toFixed(0)}% | ${(r.coverage * 100).toFixed(0)}% | ${r.madeUpCount} | ${r.clarity.toFixed(1)} | ${r.unexplainedPerPath.toFixed(1)} | ${r.avgClaims.toFixed(0)} | ${(r.primaryShare * 100).toFixed(0)}% | ${r.avgRemoved.toFixed(1)} | $${r.avgCost.toFixed(4)} | ${r.avgSeconds.toFixed(0)}s |`);
   if (base) console.log(`| baseline: built-in web search | ${base.hardFactsCount} | – | ${(base.coverage * 100).toFixed(0)}% | ${base.madeUpCount} | ${base.clarity.toFixed(1)} | ${base.unexplainedPerPath.toFixed(1)} | – | – | – | $${base.avgCost.toFixed(4)} | ${base.avgSeconds.toFixed(0)}s |`);
+  console.log(`\nBars: never makes things up · ${BARS.supportRate * 100}%+ claims backed · ${BARS.coverage * 100}%+ important facts`);
+  for (const r of rows as { model: string; passes: Record<string, boolean> }[])
+    console.log(`${r.model}: ${Object.entries(r.passes).map(([k, v]) => `${k} ${v ? "PASS" : "FAIL"}`).join(" · ")}`);
   console.log(`\nSaved evals/results/${stamp}.json and a claims CSV for hand-checking the judge.`);
 }
 
