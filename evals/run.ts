@@ -234,7 +234,7 @@ async function main() {
   }
 
   const t = finishRun(runId, { status: "ok", ms: Date.now() - t0 });
-  const settings = { stepThinking: process.env.HUGINN_STEP_THINKING ?? "off", verify: process.env.HUGINN_VERIFY ?? "on", pointsPerCard: process.env.HUGINN_POINTS_PER_CARD ?? "2" };
+  const settings = { stepThinking: process.env.HUGINN_STEP_THINKING ?? "on", verify: process.env.HUGINN_VERIFY ?? "on", pointsPerCard: process.env.HUGINN_POINTS_PER_CARD ?? "3" };
   const out = { ranAt: new Date().toISOString(), only: only.length ? only : undefined, baselineModel: flag("--baseline") ? baselineModel : undefined, judgeModel, golden: goldenFile.version ?? "unknown", settings, rows, baseline: base, perQuestion, judgeCost: t.c };
   const dir = path.join(__dirname, "results");
   fs.mkdirSync(dir, { recursive: true });

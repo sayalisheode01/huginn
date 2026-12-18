@@ -88,3 +88,12 @@ test("key-facts check flags numbers the writer listed but dropped", async () => 
   assert.equal(r.droppedNumbers, 1);
   assert.deepEqual(r.facts[0].missingNumbers, ["40"]);
 });
+
+test("fact boost favours passages with prices, percentages and dates", async () => {
+  const { factBoost } = await import("../lib/passages");
+  assert.equal(factBoost("It costs $8 per million tokens."), 1.25);
+  assert.equal(factBoost("Released on 11 December 2026."), 1.25);
+  assert.equal(factBoost("Released on Dec 11."), 1.25);
+  assert.equal(factBoost("A 40% drop."), 1.25);
+  assert.equal(factBoost("The model is better at coding."), 1);
+});

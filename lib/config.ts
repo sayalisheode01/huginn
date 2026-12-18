@@ -36,11 +36,16 @@ export const config = {
   passageChars: 700,
   passagesPerSubQuestion: 8,
   maxPassages: 48,
-  // Points per card (besides the lede). 2 = short cards (after the 7 Dec 'too dense' feedback). Eval knob.
-  pointsPerCard: Math.min(4, Math.max(1, Number(process.env.HUGINN_POINTS_PER_CARD ?? 2))),
+  // Points per card (besides the lede). 3 since 18 Dec: evals showed 2 dropped key facts
+  // (hard facts 8/15 -> 12/15 on 5 news/explainer questions) with no loss in clarity.
+  pointsPerCard: Math.min(4, Math.max(1, Number(process.env.HUGINN_POINTS_PER_CARD ?? 3))),
 
-  // Skip hidden reasoning on simple steps (write, plan, follow-ups, labels). Set to "on" to compare in evals.
-  fastSteps: (process.env.HUGINN_STEP_THINKING ?? "off") !== "on",
+  // Hidden reasoning ("thinking") for planning and writing a path. On since 18 Dec: with it off,
+  // Haiku dropped facts (39% vs 61% key points) and fewer claims were backed (70% vs 75-87%).
+  // Set HUGINN_STEP_THINKING=off for the old fast mode (~17s instead of ~45s).
+  pathThinking: (process.env.HUGINN_STEP_THINKING ?? "on") !== "off",
+  // Follow-up answers and topic labels stay fast (no thinking).
+  fastSteps: true,
 
   // Verification pass on/off (evals measure whether it's worth the cost)
   verify: (process.env.HUGINN_VERIFY ?? "on") !== "off",

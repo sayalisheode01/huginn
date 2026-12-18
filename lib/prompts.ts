@@ -9,12 +9,12 @@ export const LEVEL_TEXT: Record<Level, string> = {
 };
 
 // Bump when prompts change in a way that should not reuse cached paths.
-export const PROMPT_VERSION = 5;
+export const PROMPT_VERSION = 6;
 
 // ---------- Plan ----------
 export const PLAN_SYSTEM = `You plan research for Huginn, a tool that helps people get up to speed on recent AI developments.
 
-First decide the focus. Pick the 1 to 3 things that matter most for the question and ignore minor updates (small feature tweaks, regional rollouts, niche products). If the question is broad (for example "what did a company release this month?"), focus on the biggest releases only and list the minor ones you are skipping in "skipped".
+First decide the focus. Pick the 1 to 3 things that matter most for the question and ignore minor updates (small feature tweaks, regional rollouts, niche products). Never treat prices, release dates or availability as minor: always keep them in focus, even when they did not change ("same price as before" is a key fact). If the question is broad (for example "what did a company release this month?"), focus on the biggest releases only and list the minor ones you are skipping in "skipped".
 
 Then break the focus into 3 to 4 sub-questions in the order a learner needs them: what happened, how it differs from what came before or from competitors, why it matters, what is still unclear.
 For each sub-question write a short web search query (under 12 words) that would find primary sources such as company announcements, docs or model cards.
@@ -28,7 +28,7 @@ export const PLAN_SCHEMA = {
     focus: { type: "string", description: "What the path will focus on, in plain words, under 15 words" },
     skipped: {
       type: "array",
-      description: "Minor items left out because the question was broad; short names, at most 5. Empty if nothing was skipped.",
+      description: "Minor items left out because the question was broad; short names, at most 5. Never prices, dates or availability. Empty if nothing was skipped.",
       items: { type: "string" },
     },
     sub_questions: {

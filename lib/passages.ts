@@ -73,6 +73,13 @@ export function bm25(index: Bm25Index, query: string, k1 = 1.4, b = 0.75): numbe
   });
 }
 
+// Passages that state hard facts (prices, percentages, dates) rank a bit higher. Added 18 Dec after
+// eval traces showed facts like "$8 / $40" found by search but cut before the writer saw them.
+const FACT_RE = /\$\s?\d|\d+(\.\d+)?\s?%|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b|\b\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b/i;
+export function factBoost(text: string): number {
+  return FACT_RE.test(text) ? 1.25 : 1;
+}
+
 /** Boosts: primary sources and recent pages rank higher. */
 export function boost(source: Source, now = Date.now()): number {
   let m = source.tier === 1 ? 1.5 : source.tier === 2 ? 1 : 0.85;
@@ -97,14 +104,15 @@ export function selectPassages(
   if (!raw.length) return [];
   const idx = buildIndex(raw.map((r) => r.text));
   const bySource = new Map(sources.map((s) => [s.id, s]));
-  const chosen = new Set<number>();
+  const chosen = new Map<number, number>(); // passage index -> best score
+  const pick = (i: number, s: number) => chosen.set(i, Math.max(s, chosen.get(i) ?? 0));
   for (const q of subQuestions) {
-    const scores = bm25(idx, q).map((s, i) => ({ i, s: s * boost(bySource.get(raw[i].sourceId)!) }));
+    const scores = bm25(idx, q).map((s, i) => ({ i, s: s * boost(bySource.get(raw[i].sourceId)!) * factBoost(raw[i].text) }));
     scores
       .filter((x) => x.s > 0)
       .sort((a, b) => b.s - a.s)
       .slice(0, perQuestion)
-      .forEach((x) => chosen.add(x.i));
+      .forEach((x) => pick(x.i, x.s));
   }
   // Guarantee every primary source contributes its top passage (primary-first rule).
   const all = bm25(idx, subQuestions.join(" "));
@@ -113,9 +121,15 @@ export function selectPassages(
     raw.forEach((r, i) => {
       if (r.sourceId === s.id && (best < 0 || all[i] > all[best])) best = i;
     });
-    if (best >= 0 && all[best] > 0) chosen.add(best);
+    if (best >= 0 && all[best] > 0) pick(best, Infinity); // guaranteed, never trimmed
   }
-  const ordered = [...chosen].sort((a, b) => a - b).slice(0, max);
+  // If over the limit, keep the highest-scoring passages (fixed 18 Dec: this used to trim by
+  // position, which silently dropped passages from later searches), then restore reading order.
+  const ordered = [...chosen.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, max)
+    .map(([i]) => i)
+    .sort((a, b) => a - b);
   return ordered.map((i, n) => ({ id: "P" + (n + 1), sourceId: raw[i].sourceId, text: raw[i].text }));
 }
 
