@@ -44,6 +44,7 @@ export async function answerFollowup(
       system: followupSystem(opts.level ?? "new", today()),
       user: `The reader is on this card: "${context}"\n\nTheir question: ${question}\n\nPassages:\n\n${block}`,
       schema: FOLLOWUP_SCHEMA,
+        thinking: config.fastSteps ? "off" : "default",
       maxTokens: 1200,
     });
     // Code checks: drop any point without a valid citation or with numbers not in its sources.

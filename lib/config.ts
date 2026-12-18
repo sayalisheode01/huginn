@@ -37,6 +37,9 @@ export const config = {
   passagesPerSubQuestion: 6,
   maxPassages: 32,
 
+  // Skip hidden reasoning on simple steps (write, plan, follow-ups, labels). Set to "on" to compare in evals.
+  fastSteps: (process.env.HUGINN_STEP_THINKING ?? "off") !== "on",
+
   // Verification pass on/off (evals measure whether it's worth the cost)
   verify: (process.env.HUGINN_VERIFY ?? "on") !== "off",
 

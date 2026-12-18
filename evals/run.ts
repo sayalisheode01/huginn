@@ -170,7 +170,8 @@ async function main() {
   }
 
   const t = finishRun(runId, { status: "ok", ms: Date.now() - t0 });
-  const out = { ranAt: new Date().toISOString(), judgeModel, golden: "v0", rows, baseline: base, perQuestion, judgeCost: t.c };
+  const settings = { stepThinking: process.env.HUGINN_STEP_THINKING ?? "off", verify: process.env.HUGINN_VERIFY ?? "on" };
+  const out = { ranAt: new Date().toISOString(), judgeModel, golden: "v0", settings, rows, baseline: base, perQuestion, judgeCost: t.c };
   const dir = path.join(__dirname, "results");
   fs.mkdirSync(dir, { recursive: true });
   const stamp = out.ranAt.slice(0, 16).replace(/[:T]/g, "-");

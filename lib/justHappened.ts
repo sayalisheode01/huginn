@@ -77,6 +77,7 @@ export async function ingest(days = 30, log: (s: string) => void = console.log) 
       .map((f) => `${f.id} | ${f.company} | ${f.published?.slice(0, 10) ?? "?"} | ${f.title}\n${f.snippet}`)
       .join("\n\n"),
     schema: LABEL_SCHEMA,
+        thinking: config.fastSteps ? "off" : "default",
     maxTokens: 4000,
   });
   let added = 0;

@@ -29,6 +29,8 @@ export async function callStructured<T>(opts: {
   schema: Record<string, unknown>;
   maxTokens?: number;
   logDetail?: unknown;
+  /** "off" skips Claude's hidden reasoning before answering: much faster for simple steps. */
+  thinking?: "off" | "default";
 }): Promise<CallResult<T>> {
   const t0 = Date.now();
   if (isMock()) {
@@ -36,13 +38,33 @@ export async function callStructured<T>(opts: {
     logStep(opts.runId, opts.step, { model: "mock", ms: Date.now() - t0, detail: { mock: true, ...(opts.logDetail as object) } });
     return { data, inputTokens: 0, outputTokens: 0, costUsd: 0, ms: Date.now() - t0 };
   }
-  const res = await getClient().messages.create({
+  // Haiku 5.5 thinks by default; "disabled" turns it off (at effort high or below).
+  // Sonnet 5.5 doesn't accept "disabled"; "between_tools" makes it answer without thinking first.
+  // Source: platform.claude.com/docs/en/build-with-claude/thinking (checked 17 Dec 2026).
+  const thinkingOff =
+    opts.thinking === "off"
+      ? opts.model.startsWith("claude-sonnet")
+        ? ({ type: "between_tools" } as const)
+        : ({ type: "disabled" } as const)
+      : undefined;
+  const base = {
     model: opts.model,
     max_tokens: opts.maxTokens ?? 4000,
     system: opts.system,
-    messages: [{ role: "user", content: opts.user }],
-    output_config: { format: { type: "json_schema", schema: opts.schema } },
-  });
+    messages: [{ role: "user" as const, content: opts.user }],
+    output_config: { format: { type: "json_schema" as const, schema: opts.schema } },
+  };
+  let thinkingUsed = thinkingOff ? thinkingOff.type : "default";
+  let res: Anthropic.Message;
+  try {
+    res = await getClient().messages.create(thinkingOff ? { ...base, thinking: thinkingOff } : base);
+  } catch (err) {
+    // If a model rejects the setting, fall back to the default rather than fail the path.
+    if (thinkingOff && err instanceof Anthropic.BadRequestError && /thinking/i.test(err.message)) {
+      thinkingUsed = "default (fallback: " + err.message.slice(0, 80) + ")";
+      res = await getClient().messages.create(base);
+    } else throw err;
+  }
   const ms = Date.now() - t0;
   const text = res.content
     .filter((b): b is Anthropic.TextBlock => b.type === "text")
@@ -63,6 +85,7 @@ export async function callStructured<T>(opts: {
       stop_reason: res.stop_reason,
       // Which kinds of content came back (e.g. text, thinking): explains output tokens beyond the visible text.
       blocks: res.content.map((b) => b.type).join(","),
+      thinking: thinkingUsed,
       text_chars: text.length,
       ...cutOff,
       ...(opts.logDetail as object),
