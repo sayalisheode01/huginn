@@ -80,3 +80,11 @@ test("hard-fact checks match exact facts and nothing looser", async () => {
   assert.equal(bad.hit, 0);
   assert.equal(bad.forbidden.length, 1);
 });
+
+test("key-facts check flags numbers the writer listed but dropped", async () => {
+  const { keyFactsCheck } = await import("../lib/pipeline");
+  const card = { kind: "what_happened", heading: "h", lede: "Released 11 December at $8 per million.", lede_passage_ids: ["P1"], points: [], suggested_questions: [], disagreement: false };
+  const r = keyFactsCheck({ key_facts: [{ fact: "Costs $8 input and $40 output", passage_ids: ["P1"] }], cards: [card as never] });
+  assert.equal(r.droppedNumbers, 1);
+  assert.deepEqual(r.facts[0].missingNumbers, ["40"]);
+});

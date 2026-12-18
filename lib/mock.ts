@@ -88,6 +88,10 @@ export function mockReply(step: string, user: string): unknown {
     return {
       status: "ok",
       title: "[Test data] Claude Fable 5.2 in context",
+      key_facts: [
+        { fact: firstSentence(p(0).text), passage_ids: [p(0).id] },
+        { fact: "It costs $123 per million tokens (DROPPED to test the key-facts check).", passage_ids: [p(1).id] },
+      ],
       cards: [
         { kind: "what_happened", heading: "What happened", lede: firstSentence(p(0).text), lede_passage_ids: [p(0).id],
           points: [{ text: firstSentence(p(1).text), passage_ids: [p(1).id], synthesis: false },

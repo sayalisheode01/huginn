@@ -9,7 +9,7 @@ export const LEVEL_TEXT: Record<Level, string> = {
 };
 
 // Bump when prompts change in a way that should not reuse cached paths.
-export const PROMPT_VERSION = 3;
+export const PROMPT_VERSION = 4;
 
 // ---------- Plan ----------
 export const PLAN_SYSTEM = `You plan research for Huginn, a tool that helps people get up to speed on recent AI developments.
@@ -70,6 +70,10 @@ Source rules:
 - When passages disagree, do not pick one silently. Add an entry to "conflicts", mark the card with disagreement true, and show both claims with who said what. Use handling "primary_source_wins" only for facts the company controls; otherwise "show_both".
 - Use the passage dates. Don't call something new or recent if its source is old.
 
+Key facts (write these first):
+- Before the cards, list in key_facts the 3 to 6 exact facts the reader must leave with to answer their question: who did what, when, how much, and which company or agency. Copy numbers, dates and names exactly from the passages, e.g. "OpenAI released GPT-6.3 Astra on 11 December 2026" or "It costs $8 per million input tokens and $40 per million output tokens".
+- Every key fact must then appear in a lede or point with the same numbers, dates and names. Explaining a number in plain words is good; replacing it is not.
+
 Keep it short:
 - 4 or 5 cards in total. Each card has one lede and at most 2 points.
 - Lede: one sentence, under 20 words, the single most important thing on that card.
@@ -108,6 +112,16 @@ export const WRITE_SCHEMA = {
   properties: {
     status: { type: "string", enum: ["ok", "insufficient_sources"] },
     title: { type: "string", description: "Short title for the path, under 10 words" },
+    key_facts: {
+      type: "array",
+      description: "3 to 6 exact facts (numbers, dates, names copied from the passages) that the cards must include",
+      items: {
+        type: "object",
+        properties: { fact: { type: "string" }, passage_ids: { type: "array", items: { type: "string" } } },
+        required: ["fact", "passage_ids"],
+        additionalProperties: false,
+      },
+    },
     cards: {
       type: "array",
       items: {
@@ -151,7 +165,7 @@ export const WRITE_SCHEMA = {
     },
     recap: { type: "array", items: { type: "string" } },
   },
-  required: ["status", "title", "cards", "conflicts", "recap"],
+  required: ["status", "title", "key_facts", "cards", "conflicts", "recap"],
   additionalProperties: false,
 } as const;
 

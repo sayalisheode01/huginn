@@ -5,7 +5,7 @@ import { callStructured } from "./llm";
 import { exaSearch, type ExaResult } from "./exa";
 import { BLOCKED_DOMAINS, classifyOpen, hostOf, tier1Domains } from "./sources";
 import { selectPassages, splitIntoPassages } from "./passages";
-import { checkCards } from "./checks";
+import { checkCards, significantNumbers } from "./checks";
 import {
   approvedDomains,
   finishRun,
@@ -49,9 +49,21 @@ interface Plan {
 interface Written {
   status: "ok" | "insufficient_sources";
   title: string;
+  key_facts?: { fact: string; passage_ids: string[] }[];
   cards: Card[];
   conflicts: Conflict[];
   recap: string[];
+}
+
+/** Which key facts' numbers didn't make it into the cards. Names are not checked (too fuzzy). */
+export function keyFactsCheck(w: Pick<Written, "key_facts" | "cards">) {
+  const cardText = w.cards.map((c) => [c.lede, ...c.points.map((p) => p.text)].join(" ")).join(" ");
+  const inCards = new Set(significantNumbers(cardText));
+  const facts = (w.key_facts ?? []).map((k) => {
+    const missingNumbers = significantNumbers(k.fact).filter((n) => !inCards.has(n));
+    return { fact: k.fact, missingNumbers };
+  });
+  return { listed: facts.length, droppedNumbers: facts.filter((f) => f.missingNumbers.length).length, facts };
 }
 
 /** Passage text plus its source header (publisher, date, title): what the writer saw, so checks see it too. */
@@ -260,6 +272,8 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
     const checkedPassages = withSourceHeader(passages, sources);
     const check = checkCards(written.cards, checkedPassages);
     logStep(runId, "check", { detail: check });
+    // Did every key fact the writer listed make it into the cards? (Observability: logged, not enforced.)
+    logStep(runId, "key_facts", { detail: keyFactsCheck(written) });
 
     // 6. VERIFY (second model call) and prune
     let removed = 0;
