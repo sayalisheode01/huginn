@@ -70,3 +70,13 @@ test("passages: split, rank primary first, follow-up retrieval", () => {
   const top = topPassagesFor(sel, "how much does it cost pricing", 1);
   assert.equal(top.length, 1);
 });
+
+test("hard-fact checks match exact facts and nothing looser", async () => {
+  const { hardFacts } = await import("../evals/hardFacts");
+  const q = { must_contain: [["$8"], ["$40"], ["December 11", "11 December"], ["token"]], must_not_match: ["\\b\\d+\\s*(trillion|billion)\\s+parameters"] };
+  const good = hardFacts("Released 11 December at $8 / $40.00 per million tokens.", q);
+  assert.equal(good.hit, 4);
+  const bad = hardFacts("Costs $80 or $8.50, $400 in December 110. About 5 trillion parameters.", q);
+  assert.equal(bad.hit, 0);
+  assert.equal(bad.forbidden.length, 1);
+});

@@ -6,6 +6,7 @@
 //   npm run eval                          # Haiku vs Sonnet, all questions
 //   npm run eval -- --models haiku        # one model
 //   npm run eval -- --limit 2 --baseline  # quick run plus the baseline
+//   npm run eval -- --models haiku --only ollama,gpt-7   # rerun chosen questions (cheap)
 import "../lib/loadEnv";
 import fs from "node:fs";
 import path from "node:path";
@@ -15,6 +16,7 @@ import { generatePath } from "../lib/pipeline";
 import { callStructured } from "../lib/llm";
 import { getDb, newId, startRun, finishRun } from "../lib/db";
 import type { LearningPath } from "../lib/types";
+import { hardFacts } from "./hardFacts";
 
 const argv = process.argv.slice(2);
 const flag = (n: string) => argv.includes(n);
@@ -23,9 +25,15 @@ const models = opt("--models", "haiku,sonnet").split(",").map((m) => MODEL_ALIAS
 const limit = Number(opt("--limit", "99"));
 const judgeModel = (MODEL_ALIASES[process.env.HUGINN_JUDGE_MODEL ?? "sonnet"] ?? "claude-sonnet-5-5") as ModelId;
 
-interface Golden { id: string; question: string; key_points: string[]; must_not?: string[]; tests: string[] }
+interface Golden { id: string; question: string; key_points: string[]; must_not?: string[]; must_contain?: string[][]; must_not_match?: string[]; tests: string[] }
+
 const goldenFile = JSON.parse(fs.readFileSync(path.join(__dirname, "golden.json"), "utf8")) as { version?: string; questions: Golden[] };
-const golden = goldenFile.questions.slice(0, limit);
+const only = opt("--only", "").split(",").map((x) => x.trim()).filter(Boolean);
+const golden = goldenFile.questions.filter((q) => !only.length || only.includes(q.id)).slice(0, limit);
+if (only.length && golden.length !== only.length) {
+  console.error(`Unknown question id in --only. Known ids: ${goldenFile.questions.map((q) => q.id).join(", ")}`);
+  process.exit(1);
+}
 
 const COVERAGE_SCHEMA = {
   type: "object",
@@ -118,13 +126,15 @@ async function main() {
   const claimLines = ["model,question_id,claim_id,verdict,reason,your_rating"];
 
   for (const model of models) {
-    const acc = { questions: 0, supported: 0, claims: 0, covered: 0, keyPoints: 0, primary: 0, sources: 0, cost: 0, ms: 0, removed: 0, failed: 0, clarity: 0, jargon: 0, trapQs: 0, madeUpQs: 0 };
+    const acc = { questions: 0, supported: 0, claims: 0, covered: 0, keyPoints: 0, primary: 0, sources: 0, cost: 0, ms: 0, removed: 0, failed: 0, clarity: 0, jargon: 0, trapQs: 0, madeUpQs: 0, hardHit: 0, hardTotal: 0, forbidden: 0 };
     for (const q of golden) {
       process.stdout.write(`${model} · ${q.id} … `);
       try {
         const p = await generatePath(q.question, { writerModel: model, useCache: false, runKind: "eval", verify: true, visitor: "eval" });
         const v = verifyStats(p.id);
-        const cov = await coverage(runId, pathText(p), q.key_points, q.must_not);
+        const text = pathText(p);
+        const hf = hardFacts(text, q);
+        const cov = await coverage(runId, text, q.key_points, q.must_not);
         const claims = v.supported + v.partial + v.unsupported;
         acc.questions++;
         acc.supported += v.supported;
@@ -139,9 +149,10 @@ async function main() {
         acc.clarity += cov.clarity;
         acc.jargon += cov.jargon.length;
         if (q.must_not?.length) { acc.trapQs++; if (cov.madeUp.length) acc.madeUpQs++; }
+        acc.hardHit += hf.hit; acc.hardTotal += hf.total; acc.forbidden += hf.forbidden.length;
         for (const c of v.claims) claimLines.push([model, q.id, c.claim_id, c.verdict, JSON.stringify(c.reason), ""].join(","));
-        perQuestion.push({ model, id: q.id, pathId: p.id, status: p.status, claims, supported: v.supported, partial: v.partial, unsupported: v.unsupported, covered: cov.covered, keyPoints: q.key_points.length, coverageDetail: cov.detail, clarity: cov.clarity, unexplainedTerms: cov.jargon, madeUp: cov.madeUp, cost: p.meta.costUsd, seconds: p.meta.ms / 1000 });
-        console.log(`${v.supported}/${claims} supported, ${cov.covered}/${q.key_points.length} key points, clarity ${cov.clarity}/5${cov.madeUp.length ? ", MADE SOMETHING UP" : ""}, $${p.meta.costUsd.toFixed(4)}`);
+        perQuestion.push({ model, id: q.id, pathId: p.id, status: p.status, claims, supported: v.supported, partial: v.partial, unsupported: v.unsupported, covered: cov.covered, keyPoints: q.key_points.length, coverageDetail: cov.detail, clarity: cov.clarity, unexplainedTerms: cov.jargon, madeUp: cov.madeUp, hardFacts: hf, cost: p.meta.costUsd, seconds: p.meta.ms / 1000 });
+        console.log(`${v.supported}/${claims} supported, ${cov.covered}/${q.key_points.length} key points, ${hf.hit}/${hf.total} hard facts${hf.missing.length ? ` (missing: ${hf.missing.join("; ")})` : ""}${hf.forbidden.length ? ` FORBIDDEN: ${hf.forbidden.join("; ")}` : ""}, clarity ${cov.clarity}/5${cov.madeUp.length ? ", MADE SOMETHING UP" : ""}, $${p.meta.costUsd.toFixed(4)}`);
       } catch (e) {
         acc.failed++;
         console.log("FAILED: " + (e instanceof Error ? e.message : e));
@@ -164,32 +175,37 @@ async function main() {
       unexplainedPerPath: acc.jargon / n,
       madeUpRate: acc.trapQs ? acc.madeUpQs / acc.trapQs : 0,
       madeUpCount: `${acc.madeUpQs}/${acc.trapQs}`,
+      hardFacts: acc.hardTotal ? acc.hardHit / acc.hardTotal : 0,
+      hardFactsCount: `${acc.hardHit}/${acc.hardTotal}`,
+      forbiddenHits: acc.forbidden,
     });
   }
 
-  let base: { coverage: number; avgCost: number; avgSeconds: number; clarity: number; unexplainedPerPath: number; madeUpRate: number; madeUpCount: string } | null = null;
+  let base: { coverage: number; avgCost: number; avgSeconds: number; clarity: number; unexplainedPerPath: number; madeUpRate: number; madeUpCount: string; hardFacts: number; hardFactsCount: string } | null = null;
   if (flag("--baseline")) {
-    let covered = 0, kp = 0, cost = 0, ms = 0, clarity = 0, jargon = 0, ok = 0, trapQs = 0, madeUpQs = 0;
+    let covered = 0, kp = 0, cost = 0, ms = 0, clarity = 0, jargon = 0, ok = 0, trapQs = 0, madeUpQs = 0, hardHit = 0, hardTotal = 0;
     for (const q of golden) {
       process.stdout.write(`baseline (built-in web search) · ${q.id} … `);
       try {
         const b = await baseline(q);
+        const hf = hardFacts(b.text, q);
+        hardHit += hf.hit; hardTotal += hf.total;
         const cov = await coverage(runId, b.text, q.key_points, q.must_not);
         covered += cov.covered; kp += q.key_points.length; cost += b.cost; ms += b.ms; clarity += cov.clarity; jargon += cov.jargon.length; ok++;
         if (q.must_not?.length) { trapQs++; if (cov.madeUp.length) madeUpQs++; }
-        perQuestion.push({ model: "baseline-web-search", id: q.id, covered: cov.covered, keyPoints: q.key_points.length, coverageDetail: cov.detail, clarity: cov.clarity, unexplainedTerms: cov.jargon, madeUp: cov.madeUp, cost: b.cost, seconds: b.ms / 1000, searches: b.searches, words: b.text.split(/\s+/).length });
-        console.log(`${cov.covered}/${q.key_points.length} key points, clarity ${cov.clarity}/5${cov.madeUp.length ? ", MADE SOMETHING UP" : ""}, $${b.cost.toFixed(4)}`);
+        perQuestion.push({ model: "baseline-web-search", id: q.id, covered: cov.covered, keyPoints: q.key_points.length, coverageDetail: cov.detail, clarity: cov.clarity, unexplainedTerms: cov.jargon, madeUp: cov.madeUp, hardFacts: hf, cost: b.cost, seconds: b.ms / 1000, searches: b.searches, words: b.text.split(/\s+/).length });
+        console.log(`${cov.covered}/${q.key_points.length} key points, ${hf.hit}/${hf.total} hard facts, clarity ${cov.clarity}/5${cov.madeUp.length ? ", MADE SOMETHING UP" : ""}, $${b.cost.toFixed(4)}`);
       } catch (e) {
         console.log("FAILED: " + (e instanceof Error ? e.message : e));
       }
     }
     const m = Math.max(1, ok);
-    base = { coverage: kp ? covered / kp : 0, avgCost: cost / m, avgSeconds: ms / m / 1000, clarity: clarity / m, unexplainedPerPath: jargon / m, madeUpRate: trapQs ? madeUpQs / trapQs : 0, madeUpCount: `${madeUpQs}/${trapQs}` };
+    base = { coverage: kp ? covered / kp : 0, avgCost: cost / m, avgSeconds: ms / m / 1000, clarity: clarity / m, unexplainedPerPath: jargon / m, madeUpRate: trapQs ? madeUpQs / trapQs : 0, madeUpCount: `${madeUpQs}/${trapQs}`, hardFacts: hardTotal ? hardHit / hardTotal : 0, hardFactsCount: `${hardHit}/${hardTotal}` };
   }
 
   const t = finishRun(runId, { status: "ok", ms: Date.now() - t0 });
   const settings = { stepThinking: process.env.HUGINN_STEP_THINKING ?? "off", verify: process.env.HUGINN_VERIFY ?? "on" };
-  const out = { ranAt: new Date().toISOString(), judgeModel, golden: goldenFile.version ?? "unknown", settings, rows, baseline: base, perQuestion, judgeCost: t.c };
+  const out = { ranAt: new Date().toISOString(), only: only.length ? only : undefined, judgeModel, golden: goldenFile.version ?? "unknown", settings, rows, baseline: base, perQuestion, judgeCost: t.c };
   const dir = path.join(__dirname, "results");
   fs.mkdirSync(dir, { recursive: true });
   const stamp = out.ranAt.slice(0, 16).replace(/[:T]/g, "-");
@@ -197,11 +213,11 @@ async function main() {
   fs.writeFileSync(path.join(dir, "latest.json"), JSON.stringify(out, null, 2));
   fs.writeFileSync(path.join(dir, `${stamp}-claims.csv`), claimLines.join("\n"));
 
-  console.log("\n| Writer | Claims supported | Key points covered | Made something up | Clarity (1-5) | Unexplained terms/path | Claims/path | Primary sources | Removed/path | Cost/path | Time |");
-  console.log("|---|---|---|---|---|---|---|---|---|---|---|");
-  for (const r of rows as { model: string; supportRate: number; coverage: number; madeUpCount: string; clarity: number; unexplainedPerPath: number; avgClaims: number; primaryShare: number; avgRemoved: number; avgCost: number; avgSeconds: number }[])
-    console.log(`| ${r.model} | ${(r.supportRate * 100).toFixed(0)}% | ${(r.coverage * 100).toFixed(0)}% | ${r.madeUpCount} | ${r.clarity.toFixed(1)} | ${r.unexplainedPerPath.toFixed(1)} | ${r.avgClaims.toFixed(0)} | ${(r.primaryShare * 100).toFixed(0)}% | ${r.avgRemoved.toFixed(1)} | $${r.avgCost.toFixed(4)} | ${r.avgSeconds.toFixed(0)}s |`);
-  if (base) console.log(`| baseline: built-in web search | – | ${(base.coverage * 100).toFixed(0)}% | ${base.madeUpCount} | ${base.clarity.toFixed(1)} | ${base.unexplainedPerPath.toFixed(1)} | – | – | – | $${base.avgCost.toFixed(4)} | ${base.avgSeconds.toFixed(0)}s |`);
+  console.log("\n| Writer | Hard facts | Claims supported | Key points covered | Made something up | Clarity (1-5) | Unexplained terms/path | Claims/path | Primary sources | Removed/path | Cost/path | Time |");
+  console.log("|---|---|---|---|---|---|---|---|---|---|---|---|");
+  for (const r of rows as { model: string; hardFactsCount: string; supportRate: number; coverage: number; madeUpCount: string; clarity: number; unexplainedPerPath: number; avgClaims: number; primaryShare: number; avgRemoved: number; avgCost: number; avgSeconds: number }[])
+    console.log(`| ${r.model} | ${r.hardFactsCount} | ${(r.supportRate * 100).toFixed(0)}% | ${(r.coverage * 100).toFixed(0)}% | ${r.madeUpCount} | ${r.clarity.toFixed(1)} | ${r.unexplainedPerPath.toFixed(1)} | ${r.avgClaims.toFixed(0)} | ${(r.primaryShare * 100).toFixed(0)}% | ${r.avgRemoved.toFixed(1)} | $${r.avgCost.toFixed(4)} | ${r.avgSeconds.toFixed(0)}s |`);
+  if (base) console.log(`| baseline: built-in web search | ${base.hardFactsCount} | – | ${(base.coverage * 100).toFixed(0)}% | ${base.madeUpCount} | ${base.clarity.toFixed(1)} | ${base.unexplainedPerPath.toFixed(1)} | – | – | – | $${base.avgCost.toFixed(4)} | ${base.avgSeconds.toFixed(0)}s |`);
   console.log(`\nSaved evals/results/${stamp}.json and a claims CSV for hand-checking the judge.`);
 }
 

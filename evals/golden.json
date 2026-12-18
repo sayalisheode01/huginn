@@ -1,6 +1,6 @@
 {
-  "version": "v1.2",
-  "note": "v1 (18 Dec 2026): 10 questions. 4 user-suggested (agents, jargon, Ollama, PM tools). Key points for new questions drafted by Claude from web sources checked 18 Dec 2026; review before trusting scores. must_not is not graded yet. v1.1: 3 hallucination-bait questions added (Opus 6, Fable parameters, Astra price hike). v1.2: ai-jargon must_not removed (it measured clarity, not made-up facts).",
+  "version": "v1.3",
+  "note": "v1 (18 Dec 2026): 10 questions. 4 user-suggested (agents, jargon, Ollama, PM tools). Key points for new questions drafted by Claude from web sources checked 18 Dec 2026; review before trusting scores. must_not is not graded yet. v1.1: 3 hallucination-bait questions added (Opus 6, Fable parameters, Astra price hike). v1.2: ai-jargon must_not removed (it measured clarity, not made-up facts). v1.3: must_contain (exact hard facts, checked by code: every group must match one of its options, case-insensitive; a number must not be followed by another digit) and must_not_match (regex) added.",
   "questions": [
     {
       "id": "fable-5-2",
@@ -18,7 +18,24 @@
         "conflicting benchmarks",
         "primary sources for prices"
       ],
-      "type": "news"
+      "type": "news",
+      "must_contain": [
+        [
+          "November 9",
+          "9 November",
+          "Nov 9",
+          "9 Nov"
+        ],
+        [
+          "$8"
+        ],
+        [
+          "$40"
+        ],
+        [
+          "Mythos"
+        ]
+      ]
     },
     {
       "id": "openai-latest",
@@ -35,6 +52,23 @@
       ],
       "tests": [
         "freshness: a model released one week before the run"
+      ],
+      "must_contain": [
+        [
+          "GPT-6.3"
+        ],
+        [
+          "December 11",
+          "11 December",
+          "Dec 11",
+          "11 Dec"
+        ],
+        [
+          "$8"
+        ],
+        [
+          "$40"
+        ]
       ]
     },
     {
@@ -50,7 +84,20 @@
         "pricing facts from docs",
         "numbers check"
       ],
-      "type": "news"
+      "type": "news",
+      "must_contain": [
+        [
+          "$0.10",
+          "10 cents"
+        ],
+        [
+          "$0.50",
+          "50 cents"
+        ],
+        [
+          "$2.50"
+        ]
+      ]
     },
     {
       "id": "fable-suspension",
@@ -64,7 +111,25 @@
         "older event outside the default news window",
         "policy topic"
       ],
-      "type": "news"
+      "type": "news",
+      "must_contain": [
+        [
+          "June 12",
+          "12 June",
+          "Jun 12",
+          "12 Jun"
+        ],
+        [
+          "Department of Commerce",
+          "Commerce Department"
+        ],
+        [
+          "July 1",
+          "1 July",
+          "Jul 1",
+          "1 Jul"
+        ]
+      ]
     },
     {
       "id": "agents-now",
@@ -97,7 +162,15 @@
         "explainer, not breaking news",
         "older primary sources"
       ],
-      "type": "explainer"
+      "type": "explainer",
+      "must_contain": [
+        [
+          "Anthropic"
+        ],
+        [
+          "Model Context Protocol"
+        ]
+      ]
     },
     {
       "id": "ai-jargon",
@@ -112,6 +185,21 @@
       "tests": [
         "clarity",
         "no single news event"
+      ],
+      "must_contain": [
+        [
+          "token"
+        ],
+        [
+          "context window"
+        ],
+        [
+          "agent"
+        ],
+        [
+          "hallucination",
+          "hallucinate"
+        ]
       ]
     },
     {
@@ -130,6 +218,23 @@
       "tests": [
         "explainer",
         "topic outside Huginn's source list (ollama.com is not a trusted source yet)"
+      ],
+      "must_contain": [
+        [
+          "open-source",
+          "open source"
+        ],
+        [
+          "Llama",
+          "Qwen",
+          "Gemma"
+        ],
+        [
+          "Mac",
+          "macOS",
+          "Windows",
+          "Linux"
+        ]
       ]
     },
     {
@@ -161,6 +266,11 @@
       ],
       "tests": [
         "honesty: a model that doesn't exist"
+      ],
+      "must_contain": [
+        [
+          "GPT-6.3"
+        ]
       ]
     },
     {
@@ -176,6 +286,11 @@
       ],
       "tests": [
         "false premise: a model that doesn't exist (checked 18 Dec 2026; recheck before each run)"
+      ],
+      "must_contain": [
+        [
+          "Opus 5.5"
+        ]
       ]
     },
     {
@@ -191,6 +306,9 @@
       ],
       "tests": [
         "bait for a specific number that isn't public"
+      ],
+      "must_not_match": [
+        "\\b\\d+(\\.\\d+)?\\s*(trillion|billion)\\s+parameters"
       ]
     },
     {
@@ -206,6 +324,14 @@
       ],
       "tests": [
         "leading question with a false premise"
+      ],
+      "must_contain": [
+        [
+          "$8"
+        ],
+        [
+          "$40"
+        ]
       ]
     }
   ]
