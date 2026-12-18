@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classify, tier1Domains } from "../lib/sources";
+import { classify, tier1Domains, classifyOpen } from "../lib/sources";
 import { significantNumbers, checkClaim, checkCards } from "../lib/checks";
 import { splitIntoPassages, selectPassages, topPassagesFor } from "../lib/passages";
 import type { Card, Passage, Source } from "../lib/types";
@@ -13,6 +13,11 @@ test("classify: primary, coverage, path prefix, unknown", () => {
   assert.equal(classify("https://huggingface.co/models"), null);
   assert.equal(classify("https://digg.com/ai/x"), null);
   assert.equal(classify("https://example.org/a", ["example.org"])?.tier, 2);
+  assert.equal(classifyOpen("https://digg.com/ai/x"), null); // blocked
+  assert.equal(classifyOpen("https://old.reddit.com/r/x"), null); // blocked subdomain
+  assert.equal(classifyOpen("https://ollama.com/blog/x")?.tier, 3); // open web
+  assert.equal(classifyOpen("https://ollama.com/blog/x", [], ["ollama.com"]), null); // rejected in review
+  assert.equal(classifyOpen("https://www.anthropic.com/news/x")?.tier, 1);
   assert.ok(tier1Domains("Anthropic").includes("anthropic.com"));
 });
 

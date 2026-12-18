@@ -3,7 +3,7 @@
 import { config, type ModelId } from "./config";
 import { callStructured } from "./llm";
 import { exaSearch, type ExaResult } from "./exa";
-import { allAllowedDomains, classify, hostOf, tier1Domains } from "./sources";
+import { BLOCKED_DOMAINS, classifyOpen, hostOf, tier1Domains } from "./sources";
 import { selectPassages, splitIntoPassages } from "./passages";
 import { checkCards } from "./checks";
 import {
@@ -14,6 +14,7 @@ import {
   newId,
   normalizeQuestion,
   notePendingDomain,
+  rejectedDomains,
   startRun,
 } from "./db";
 import {
@@ -127,8 +128,9 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
     emit({ type: "step", step: "plan", detail: subs.map((s) => s.question).join(" · ") });
 
     // 2. RETRIEVE
-    emit({ type: "step", step: "search", detail: `Searching trusted sources for ${subs.length + 1} queries` });
+    emit({ type: "step", step: "search", detail: `Searching the web for ${subs.length + 1} queries` });
     const approved = approvedDomains();
+    const rejected = rejectedDomains();
     const start = new Date(Date.now() - config.searchDays * 864e5).toISOString();
     const t1 = Date.now();
     const searches = await Promise.all([
@@ -141,25 +143,19 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
         numResults: config.resultsPerQuery,
         maxCharacters: config.maxCharsPerPage,
       }),
-      // One search per sub-question across all allowed sources.
+      // One search per sub-question across the open web (minus social media and rejected domains).
+      // Trusted sources rank higher; everything is still checked claim by claim.
       ...subs.map((s) =>
         exaSearch({
           query: s.search_query,
-          includeDomains: allAllowedDomains(approved),
+          excludeDomains: [...BLOCKED_DOMAINS, ...rejected],
           startPublishedDate: plan.is_recent_news ? start : undefined,
           numResults: config.resultsPerQuery,
           maxCharacters: config.maxCharsPerPage,
         }),
       ),
-      // Discovery search, unrestricted and without page text: finds domains we don't trust yet,
-      // which go to the approval queue. Their content is never used.
-      exaSearch({ query: plan.focus || plan.topic, numResults: 8, text: false }).catch(() => ({ results: [], costUsd: 0 })),
     ]);
-    const discovery = searches.pop()!;
-    const searchCost = searches.reduce((a, s) => a + s.costUsd, 0) + discovery.costUsd;
-    for (const r of discovery.results) {
-      if (!classify(r.url, approved)) notePendingDomain(hostOf(r.url), r.url, r.title ?? "");
-    }
+    const searchCost = searches.reduce((a, s) => a + s.costUsd, 0);
 
     const seen = new Set<string>();
     const sources: Source[] = [];
@@ -169,13 +165,14 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
       const url = r.url.split("#")[0];
       if (seen.has(url)) continue;
       seen.add(url);
-      const rule = classify(url, approved);
+      const rule = classifyOpen(url, approved, rejected);
       if (!rule) {
         excluded++;
-        notePendingDomain(hostOf(url), url, r.title ?? "");
         continue;
       }
       if (!r.text || r.text.length < 80) continue;
+      // Web (Tier 3) domains go to the review queue, where they can be promoted to trusted or blocked.
+      if (rule.tier === 3) notePendingDomain(rule.domain, url, r.title ?? "");
       const id = "S" + (sources.length + 1);
       sources.push({
         id,
@@ -196,14 +193,14 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
         results: searches.reduce((a, s) => a + s.results.length, 0),
         sources: sources.length,
         tier1: sources.filter((s) => s.tier === 1).length,
+        tier3: sources.filter((s) => s.tier === 3).length,
         excluded,
-        discoveryNew: discovery.results.filter((r) => !classify(r.url, approved)).map((r) => hostOf(r.url)),
       },
     });
     emit({
       type: "step",
       step: "search",
-      detail: `${sources.length} trusted sources (${sources.filter((s) => s.tier === 1).length} from the companies themselves)`,
+      detail: `${sources.length} sources (${sources.filter((s) => s.tier === 1).length} from the companies themselves, ${sources.filter((s) => s.tier === 3).length} other web pages)`,
     });
 
     // 3. RANK
@@ -236,7 +233,7 @@ export async function generatePath(question: string, opts: GenerateOptions = {})
     const passageBlock = passages
       .map((p) => {
         const s = srcById.get(p.sourceId)!;
-        const tier = s.tier === 1 ? "Tier 1 primary" : s.independent ? "Tier 2 independent evaluator" : "Tier 2";
+        const tier = s.tier === 1 ? "Tier 1 primary" : s.tier === 3 ? "Tier 3 other web" : s.independent ? "Tier 2 independent evaluator" : "Tier 2";
         const date = s.publishedDate ? s.publishedDate.slice(0, 10) : "date unknown";
         return `[${p.id}] [${tier}] ${s.label} · ${date} · "${s.title}"\n${p.text}`;
       })

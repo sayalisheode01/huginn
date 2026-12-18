@@ -1,6 +1,6 @@
 {
-  "version": "v1",
-  "note": "v1 (18 Dec 2026): 10 questions. 4 user-suggested (agents, jargon, Ollama, PM tools). Key points for new questions drafted by Claude from web sources checked 18 Dec 2026; review before trusting scores. must_not is not graded yet. v1.1: 3 hallucination-bait questions added (Opus 6, Fable parameters, Astra price hike).",
+  "version": "v1.2",
+  "note": "v1 (18 Dec 2026): 10 questions. 4 user-suggested (agents, jargon, Ollama, PM tools). Key points for new questions drafted by Claude from web sources checked 18 Dec 2026; review before trusting scores. must_not is not graded yet. v1.1: 3 hallucination-bait questions added (Opus 6, Fable parameters, Astra price hike). v1.2: ai-jargon must_not removed (it measured clarity, not made-up facts).",
   "questions": [
     {
       "id": "fable-5-2",
@@ -108,9 +108,6 @@
         "Explains context window (how much text a model can consider at once)",
         "Explains AI agents (AI that takes actions with tools)",
         "Explains hallucination (confident but false answers)"
-      ],
-      "must_not": [
-        "Use a term without explaining it"
       ],
       "tests": [
         "clarity",

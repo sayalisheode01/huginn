@@ -75,7 +75,7 @@ export function bm25(index: Bm25Index, query: string, k1 = 1.4, b = 0.75): numbe
 
 /** Boosts: primary sources and recent pages rank higher. */
 export function boost(source: Source, now = Date.now()): number {
-  let m = source.tier === 1 ? 1.5 : 1;
+  let m = source.tier === 1 ? 1.5 : source.tier === 2 ? 1 : 0.85;
   if (source.publishedDate) {
     const days = (now - Date.parse(source.publishedDate)) / 864e5;
     if (!Number.isNaN(days)) m *= days < 14 ? 1.2 : days < 60 ? 1.1 : 1;

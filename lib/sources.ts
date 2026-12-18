@@ -1,9 +1,11 @@
 // Source vetting is done in code, not left to the model.
 // Tier 1 = the company's own announcements, docs and model cards (primary).
 // Tier 2 = a short allowlist of reputable outlets and independent evaluators.
-// Anything else is excluded and goes to an approval queue.
+// Tier 3 = any other web page (added 18 Dec after evals showed the allowlist cut coverage).
+//          Ranked lower, labelled "Web" in the UI, and still checked claim by claim.
+// Blocked = social media, forums and video sites, plus domains rejected in the review queue.
 
-export type Tier = 1 | 2;
+export type Tier = 1 | 2 | 3;
 export type Company = "Anthropic" | "OpenAI" | "Google" | "Open models" | "Other";
 
 export interface SourceRule {
@@ -80,6 +82,23 @@ export function classify(url: string, approved: string[] = []): SourceRule | nul
   const a = approved.find((d) => host === d || host.endsWith("." + d));
   if (a) return { domain: a, tier: 2, label: a };
   return null;
+}
+
+// Never used as sources: user posts, social media and video pages.
+export const BLOCKED_DOMAINS = [
+  "reddit.com", "x.com", "twitter.com", "facebook.com", "instagram.com", "threads.net", "linkedin.com",
+  "quora.com", "youtube.com", "tiktok.com", "pinterest.com", "news.ycombinator.com", "digg.com",
+];
+
+/** Like classify, but any non-blocked page becomes a Tier 3 web source. */
+export function classifyOpen(url: string, approved: string[] = [], rejected: string[] = []): SourceRule | null {
+  const known = classify(url, approved);
+  if (known) return known;
+  const host = hostOf(url);
+  if (!host) return null;
+  const blocked = [...BLOCKED_DOMAINS, ...rejected].some((d) => host === d || host.endsWith("." + d));
+  if (blocked) return null;
+  return { domain: host, tier: 3, label: host };
 }
 
 export function tier1Domains(company?: Company): string[] {

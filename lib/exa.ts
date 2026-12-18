@@ -13,6 +13,7 @@ export interface ExaSearchOptions {
   query: string;
   numResults?: number;
   includeDomains?: string[];
+  excludeDomains?: string[];
   startPublishedDate?: string;
   text?: boolean;
   maxCharacters?: number;
@@ -29,6 +30,7 @@ export async function exaSearch(opts: ExaSearchOptions): Promise<{ results: ExaR
     numResults: opts.numResults ?? 5,
   };
   if (opts.includeDomains?.length) body.includeDomains = opts.includeDomains;
+  else if (opts.excludeDomains?.length) body.excludeDomains = opts.excludeDomains;
   if (opts.startPublishedDate) body.startPublishedDate = opts.startPublishedDate;
   const contents: Record<string, unknown> = {};
   if (opts.text !== false) contents.text = { maxCharacters: opts.maxCharacters ?? 12000 };

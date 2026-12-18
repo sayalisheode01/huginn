@@ -30,12 +30,12 @@ export const config = {
   labelModel: () => envModel("HUGINN_LABEL_MODEL", "claude-haiku-5-5"),
 
   // Retrieval
-  searchDays: Number(process.env.HUGINN_SEARCH_DAYS ?? 120),
-  resultsPerQuery: 5,
+  searchDays: Number(process.env.HUGINN_SEARCH_DAYS ?? 365),
+  resultsPerQuery: 8,
   maxCharsPerPage: 12000,
   passageChars: 700,
-  passagesPerSubQuestion: 6,
-  maxPassages: 32,
+  passagesPerSubQuestion: 8,
+  maxPassages: 48,
 
   // Skip hidden reasoning on simple steps (write, plan, follow-ups, labels). Set to "on" to compare in evals.
   fastSteps: (process.env.HUGINN_STEP_THINKING ?? "off") !== "on",

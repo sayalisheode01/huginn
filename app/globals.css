@@ -169,6 +169,7 @@ legend { padding: 0; margin-bottom: 8px; }
 .tier { font: 500 10px var(--mono); padding: 1px 6px; border-radius: 4px; }
 .tier.t1 { background: var(--primary-soft); color: var(--primary); }
 .tier.t2 { background: var(--sunken); color: var(--muted); }
+.tier.t3 { background: transparent; color: var(--muted); border: 1px solid var(--line); }
 .quote { font-size: 13px; background: var(--sunken); border-radius: 8px; padding: 8px 10px; margin: 4px 0 0; border-left: 3px solid var(--accent); white-space: pre-wrap; }
 .sheet { position: fixed; inset: 0; z-index: 30; background: rgba(10, 12, 24, 0.45); display: flex; align-items: flex-end; }
 .sheet .sourcepanel { position: static; width: 100%; max-height: 75vh; border-radius: 16px 16px 0 0; }

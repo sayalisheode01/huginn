@@ -100,6 +100,12 @@ export function approvedDomains(): string[] {
   );
 }
 
+export function rejectedDomains(): string[] {
+  return (getDb().prepare("select domain from domains where status = 'rejected'").all() as { domain: string }[]).map(
+    (r) => r.domain,
+  );
+}
+
 export function notePendingDomain(domain: string, url: string, title: string) {
   if (!domain) return;
   getDb()

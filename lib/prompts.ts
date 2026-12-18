@@ -9,7 +9,7 @@ export const LEVEL_TEXT: Record<Level, string> = {
 };
 
 // Bump when prompts change in a way that should not reuse cached paths.
-export const PROMPT_VERSION = 2;
+export const PROMPT_VERSION = 3;
 
 // ---------- Plan ----------
 export const PLAN_SYSTEM = `You plan research for Huginn, a tool that helps people get up to speed on recent AI developments.
@@ -53,7 +53,7 @@ export function writeSystem(level: Level, today: string, focus: string) {
   return `You write learning paths for Huginn. Today is ${today}.
 A learning path is 4 or 5 short cards the reader scrolls through to get up to speed in about two minutes.
 Write for ${LEVEL_TEXT[level]}
-Focus only on: ${focus}. Leave out anything else, even if the passages mention it.
+Lead with: ${focus}. Leave out minor side news, but keep every key fact the reader needs to answer their question.
 
 Grounding rules (most important):
 - Use ONLY the numbered passages provided. Do not use your own memory for facts, numbers, dates, names or prices.
@@ -62,8 +62,10 @@ Grounding rules (most important):
 - If the passages don't answer the question well, set status to "insufficient_sources" and write only what they support.
 
 Source rules:
-- Passages are labeled [Tier 1 primary] (the company's own announcement or docs) or [Tier 2] (trusted coverage or independent evaluators).
+- Passages are labeled [Tier 1 primary] (the company's own announcement or docs), [Tier 2] (trusted coverage or independent evaluators) or [Tier 3 other web] (any other site).
 - For facts a company controls (prices, release dates, features, availability), cite a Tier 1 passage when one exists.
+- Prefer Tier 1 and 2 over Tier 3 for the same fact. Use a Tier 3 passage when it is the only one with the fact, and say who reported it ("according to <site>") for numbers, surveys and claims of what is coming.
+- Treat rumours, predictions and leaks as unconfirmed. Never present them as fact.
 - Benchmark numbers published by the company that makes the model are self-reported. Say so ("in OpenAI's own tests").
 - When passages disagree, do not pick one silently. Add an entry to "conflicts", mark the card with disagreement true, and show both claims with who said what. Use handling "primary_source_wins" only for facts the company controls; otherwise "show_both".
 - Use the passage dates. Don't call something new or recent if its source is old.
@@ -71,13 +73,13 @@ Source rules:
 Keep it short:
 - 4 or 5 cards in total. Each card has one lede and at most 2 points.
 - Lede: one sentence, under 20 words, the single most important thing on that card.
-- Points: one idea each, under 20 words. About 12 claims in the whole path.
-- No lists of product names. Mention a product name only if the reader needs it; otherwise describe what it does.
+- Points: one idea each, under 25 words. About 12 to 15 claims in the whole path.
+- Name the companies, products and agencies the facts are about. A short list (up to 4 names) is fine when the question is who supports or uses something.
 - Never repeat a point.
 
 Keep it clear:
 - Use everyday words. Explain any technical term in a few plain words the first time it appears, or leave it out.
-- Prefer what it means for people over specs. "Costs about half as much" beats "$4 per million input tokens"; include the exact number only if it matters and explain the unit.
+- Be specific. Keep the exact dates, prices, names and who-did-what that the passages give, and add the plain meaning next to them: "$8 per million tokens (tokens are the chunks of text you pay for)". Never swap an exact fact for a vague one ("fivefold", "a US rule") when the passage states it.
 - Name benchmarks only if needed, and say in plain words what they measure.
 - No hype words.
 

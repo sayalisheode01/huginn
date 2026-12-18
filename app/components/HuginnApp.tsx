@@ -414,7 +414,7 @@ function Reader({ path, level, onCard, onAsk }: { path: LearningPath; level: Lev
       <p className="cardsrc">
         Sources:{" "}
         {srcs.map((s, i) => (
-          <span key={s.id}>{i > 0 && " · "}<a href={s.url} target="_blank" rel="noopener noreferrer">{srcIndex.get(s.id)} {s.label}</a>{s.tier === 1 ? " (company)" : s.independent ? " (independent)" : ""}</span>
+          <span key={s.id}>{i > 0 && " · "}<a href={s.url} target="_blank" rel="noopener noreferrer">{srcIndex.get(s.id)} {s.label}</a>{s.tier === 1 ? " (company)" : s.tier === 3 ? " (web)" : s.independent ? " (independent)" : ""}</span>
         ))}
       </p>
     );
@@ -462,7 +462,7 @@ function Reader({ path, level, onCard, onAsk }: { path: LearningPath; level: Lev
         <div className="src" key={s.id}>
           <a href={s.url} target="_blank" rel="noopener noreferrer">{srcIndex.get(s.id)}. {s.title}</a>
           <span className="info">
-            <span className={`tier ${s.tier === 1 ? "t1" : "t2"}`}>{s.tier === 1 ? "Primary" : s.independent ? "Independent" : "Coverage"}</span>
+            <span className={`tier t${s.tier}`}>{s.tier === 1 ? "Primary" : s.tier === 3 ? "Web" : s.independent ? "Independent" : "Coverage"}</span>
             <span>{s.label}</span>{s.publishedDate && <span>{s.publishedDate.slice(0, 10)}</span>}
           </span>
         </div>
