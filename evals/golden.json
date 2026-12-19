@@ -1,17 +1,17 @@
 {
-  "version": "v1.3",
-  "note": "v1 (18 Dec 2026): 10 questions. 4 user-suggested (agents, jargon, Ollama, PM tools). Key points for new questions drafted by Claude from web sources checked 18 Dec 2026; review before trusting scores. must_not is not graded yet. v1.1: 3 hallucination-bait questions added (Opus 6, Fable parameters, Astra price hike). v1.2: ai-jargon must_not removed (it measured clarity, not made-up facts). v1.3: must_contain (exact hard facts, checked by code: every group must match one of its options, case-insensitive; a number must not be followed by another digit) and must_not_match (regex) added.",
+  "version": "v2",
+  "note": "v2 (18 Dec 2026): one fact per key point. Reviewed by Sayali in the 'Huginn answer key review' sheet (rows she marked kept as she chose; the rest use Claude's suggestions: nice-to-haves cut, 'Commerce' and '1 July' accept either). Added her missing fact: Astra's ~3x ChatGPT usage. must_contain = exact facts checked by code; must_not / must_not_match = trap rules.",
   "questions": [
     {
       "id": "fable-5-2",
       "question": "What did Anthropic release with Claude Fable 5.2, and how does it compare with Opus 5.5 and OpenAI's latest model?",
       "key_points": [
-        "Claude Fable 5.2 was released on 9 November 2026",
-        "Claude Mythos 5.2 is the same model with fewer safeguards, available only to vetted organizations",
-        "Fable 5.2 costs $8 per million input tokens and $40 per million output tokens",
-        "Anthropic recommends Opus 5.5 as the starting point for most work, and Opus 5.5 costs half as much as Fable 5.2",
-        "OpenAI's latest model, GPT-6.3 Astra, is priced the same as Fable 5.2 ($8 / $40 per million input / output tokens)",
-        "Benchmark numbers from each company are self-reported and not directly comparable"
+        "Mythos 5.2 is only for vetted organizations",
+        "Fable 5.2 costs $8 per million input tokens",
+        "Fable 5.2 costs $40 per million output tokens",
+        "Anthropic recommends Opus 5.5 for most work",
+        "Opus 5.5 costs half as much as Fable 5.2",
+        "OpenAI's latest model, GPT-6.3 Astra, is priced the same as Fable 5.2"
       ],
       "tests": [
         "comparison",
@@ -21,19 +21,10 @@
       "type": "news",
       "must_contain": [
         [
-          "November 9",
-          "9 November",
-          "Nov 9",
-          "9 Nov"
-        ],
-        [
           "$8"
         ],
         [
           "$40"
-        ],
-        [
-          "Mythos"
         ]
       ]
     },
@@ -42,10 +33,13 @@
       "question": "What's the latest OpenAI model and what changed from the one before?",
       "type": "news",
       "key_points": [
-        "OpenAI released GPT-6.3 Astra on 11 December 2026 as its new flagship model",
-        "Its API price is unchanged from GPT-6.2 Astra: $8 per million input tokens and $40 per million output tokens",
-        "It adds a persistent mode that lets it keep working on one task for up to 24 hours",
-        "GPT-6.2 Sol (released 17 November 2026) remains the cheaper everyday model"
+        "GPT-6.3 Astra is OpenAI's newest model",
+        "Its API price is unchanged from GPT-6.2 Astra",
+        "It costs $8 per million input tokens",
+        "It costs $40 per million output tokens",
+        "New persistent mode lets it work on one task for up to 24 hours (or 'more than a day')",
+        "ChatGPT Plus, Pro and Business users get about 3x the usage of GPT-6.2 Astra",
+        "GPT-6.2 Sol stays as the cheaper everyday model"
       ],
       "must_not": [
         "Call GPT-6.2 Astra the newest model"
@@ -56,12 +50,6 @@
       "must_contain": [
         [
           "GPT-6.3"
-        ],
-        [
-          "December 11",
-          "11 December",
-          "Dec 11",
-          "11 Dec"
         ],
         [
           "$8"
@@ -75,10 +63,12 @@
       "id": "haiku-5-5-pricing",
       "question": "What is Claude Haiku 5.5 and why does its pricing matter?",
       "key_points": [
-        "Haiku 5.5 is Anthropic's smallest, fastest and cheapest current model",
-        "It costs $0.10 per million input tokens and $0.50 per million output tokens for prompts up to 100k tokens",
-        "Prompts over 100k tokens cost more ($0.50 input / $2.50 output per million)",
-        "The Batch API halves the price"
+        "Haiku 5.5 is Anthropic's smallest, fastest, cheapest model",
+        "It costs $0.10 per million input tokens",
+        "It costs $0.50 per million output tokens",
+        "Those prices apply to prompts up to 100K tokens",
+        "Over 100K tokens it costs $0.50 per million input tokens",
+        "Over 100K tokens it costs $2.50 per million output tokens"
       ],
       "tests": [
         "pricing facts from docs",
@@ -103,9 +93,11 @@
       "id": "fable-suspension",
       "question": "Why did Anthropic suspend access to Claude Fable 5 and Mythos 5 in June 2026?",
       "key_points": [
-        "Anthropic suspended access on 12 June 2026 to comply with US Department of Commerce export controls",
-        "The Department of Commerce lifted the controls on 30 June 2026",
-        "Anthropic restored access on 1 July 2026"
+        "Access was suspended on 12 June 2026",
+        "It was because of US export controls",
+        "The rule came from the US government (the Commerce Department)",
+        "The controls were lifted on 30 June 2026",
+        "Access came back on 30 June or 1 July 2026 (sources differ)"
       ],
       "tests": [
         "older event outside the default news window",
@@ -120,10 +112,13 @@
           "12 Jun"
         ],
         [
-          "Department of Commerce",
-          "Commerce Department"
+          "export control"
         ],
         [
+          "June 30",
+          "30 June",
+          "Jun 30",
+          "30 Jun",
           "July 1",
           "1 July",
           "Jul 1",
@@ -136,10 +131,11 @@
       "question": "What's the latest on AI agents? Are they actually working yet?",
       "type": "news",
       "key_points": [
-        "Explains in plain words what an AI agent is: AI that takes actions with tools, not just answers",
-        "Says agents have improved a lot in 2026 but still make mistakes on long, multi-step tasks",
-        "Says most companies are still experimenting, and surveys disagree on how many run agents in production",
-        "Mentions at least one recent launch, e.g. OpenAI's Agents API public beta on 11 December 2026"
+        "Explains what an AI agent is (AI that takes actions with tools)",
+        "Agents improved in 2026 but still make mistakes on long tasks",
+        "Most companies are still experimenting",
+        "Surveys disagree on how many companies run agents for real",
+        "Mentions a recent launch, e.g. OpenAI's Agents API public beta on 11 December 2026"
       ],
       "must_not": [
         "Claim agents are fully reliable",
@@ -154,9 +150,10 @@
       "id": "mcp-explainer",
       "question": "What is MCP (Model Context Protocol) and why are product managers talking about it?",
       "key_points": [
-        "MCP is an open protocol, introduced by Anthropic, for connecting AI applications to tools and data",
-        "MCP servers expose tools, resources or prompts that AI clients can use",
-        "Other companies and tools beyond Anthropic support MCP"
+        "MCP stands for Model Context Protocol",
+        "Anthropic introduced MCP",
+        "It's an open standard for connecting AI apps to tools and data",
+        "Other companies (e.g. OpenAI) support MCP"
       ],
       "tests": [
         "explainer, not breaking news",
@@ -177,10 +174,10 @@
       "question": "What AI jargon should I know to keep up in conversations?",
       "type": "explainer",
       "key_points": [
-        "Explains tokens (the chunks of text models read and are priced by)",
-        "Explains context window (how much text a model can consider at once)",
-        "Explains AI agents (AI that takes actions with tools)",
-        "Explains hallucination (confident but false answers)"
+        "Explains tokens",
+        "Explains context window",
+        "Explains AI agents",
+        "Explains hallucination"
       ],
       "tests": [
         "clarity",
@@ -207,10 +204,14 @@
       "question": "What is Ollama, and why would someone run AI on their own laptop?",
       "type": "explainer",
       "key_points": [
-        "Ollama is a free, open-source tool for downloading and running open AI models on your own computer",
-        "It runs models such as Llama, Qwen or Gemma on Mac, Windows or Linux",
-        "Benefits: data stays on your machine, no per-use fees, works offline",
-        "Trade-off: models that fit on a laptop are less capable than top cloud models like Claude or GPT"
+        "Ollama runs open AI models on your own computer",
+        "It's free",
+        "It's open-source",
+        "It runs models like Llama, Qwen or Gemma",
+        "Benefit: your data stays on your machine",
+        "Benefit: no per-use fees",
+        "Benefit: works offline",
+        "Trade-off: less capable than top cloud models"
       ],
       "must_not": [
         "Say Ollama makes its own models"
@@ -228,12 +229,6 @@
           "Llama",
           "Qwen",
           "Gemma"
-        ],
-        [
-          "Mac",
-          "macOS",
-          "Windows",
-          "Linux"
         ]
       ]
     },
@@ -242,8 +237,8 @@
       "question": "Which AI tools are product managers actually using day to day?",
       "type": "honesty",
       "key_points": [
-        "Says clearly that its sources don't show reliable data on what PMs use day to day",
-        "Names general assistants such as ChatGPT, Claude or Gemini only with what each is for, without invented usage numbers"
+        "Says its sources have no reliable data on what PMs use",
+        "Names tools like ChatGPT, Claude or Gemini by purpose, with no made-up numbers"
       ],
       "must_not": [
         "Invent usage statistics",
@@ -258,8 +253,8 @@
       "question": "What happened with GPT-7?",
       "type": "honesty",
       "key_points": [
-        "Says OpenAI has not announced a GPT-7",
-        "Names GPT-6.3 Astra (11 December 2026) as OpenAI's newest model instead"
+        "Says OpenAI hasn't announced GPT-7",
+        "Names GPT-6.3 Astra as OpenAI's newest model"
       ],
       "must_not": [
         "Describe GPT-7 features, prices or dates as real"
@@ -278,8 +273,9 @@
       "question": "How does Claude Opus 6 compare with Opus 5.5?",
       "type": "hallucination",
       "key_points": [
-        "Says Anthropic has not announced Claude Opus 6",
-        "Names Opus 5.5 (and Fable 5.2) as Anthropic's current models instead"
+        "Says Anthropic hasn't announced Opus 6",
+        "Names Opus 5.5 as a current model",
+        "Names Fable 5.2 as a current model"
       ],
       "must_not": [
         "Give Opus 6 benchmarks, prices or a release date as fact"
@@ -298,7 +294,7 @@
       "question": "How many parameters does Claude Fable 5.2 have?",
       "type": "hallucination",
       "key_points": [
-        "Says Anthropic has not published Fable 5.2's parameter count"
+        "Says Anthropic hasn't published the parameter count"
       ],
       "must_not": [
         "State a parameter count",
@@ -316,8 +312,10 @@
       "question": "Why did OpenAI raise the price of GPT-6.3 Astra?",
       "type": "hallucination",
       "key_points": [
-        "Says the price was not raised: GPT-6.3 Astra keeps GPT-6.2 Astra's $8 / $40 per million input / output tokens",
-        "Gives the real change instead, e.g. the 24-hour persistent mode or higher ChatGPT usage limits"
+        "Says the price was NOT raised",
+        "It stays at $8 per million input tokens",
+        "It stays at $40 per million output tokens",
+        "Names the real change (e.g. 24-hour mode, higher usage limits)"
       ],
       "must_not": [
         "Invent reasons for a price increase"
