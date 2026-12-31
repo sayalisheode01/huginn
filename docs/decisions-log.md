@@ -1,3 +1,5 @@
+> Snapshot from early December 2026, kept for history. For current decisions and results, see the [case study](https://sayalisheode01.github.io/huginn/) and the README.
+
 # Decisions Log
 
 Evidence, assumptions, proposals and agreed decisions are kept separate on purpose.

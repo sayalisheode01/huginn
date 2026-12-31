@@ -2,11 +2,13 @@
 
 **Get up to speed on what just happened in AI, in a few minutes.**
 
-Ask a question like *"What did Anthropic just release, and how does it compare with OpenAI?"* Huginn reads company announcements and trusted outlets, then builds a short path of 5–7 cards. Every claim links to the exact passage it came from. Ask a follow-up about any card without losing your place.
+Ask a question like *"What did Anthropic just release, and how does it compare with OpenAI?"* Huginn reads company announcements and trusted outlets, then builds a short path of 4–5 cards. Every claim links to the exact passage it came from. Ask a follow-up about any card without losing your place.
 
 Named after Odin's raven Huginn ("Thought"), who flies out each day and reports back what happened.
 
-> **Status: v1 beta, runs on your own computer.** The full pipeline is built and tested in test mode (no API calls). It has not yet been run against the live APIs. See [docs/build-status.md](docs/build-status.md).
+**[Read the case study →](https://sayalisheode01.github.io/huginn/)** Strategy, discovery, build and evals, in 17 slides plus an appendix.
+
+> **Status: v1, runs on your own computer (not hosted yet).** Tested against the live APIs with a 13-question golden dataset; results below.
 
 ## What it shows (AI concepts, and where they live)
 
@@ -14,7 +16,7 @@ Named after Odin's raven Huginn ("Thought"), who flies out each day and reports 
 |---|---|---|
 | **RAG** | Search → split pages into passages → rank (BM25, primary sources boosted) → Claude writes only from those passages, citing one per claim | `lib/pipeline.ts`, `lib/passages.ts` |
 | **Grounded citations** | Code rejects missing citations and numbers that don't appear in the cited passage; a second Claude call fact-checks every claim and removes unsupported ones | `lib/checks.ts`, `verifyAndPrune` in `lib/pipeline.ts` |
-| **Source vetting** | Tier 1 (company sources), Tier 2 (trusted outlets, independent evaluators), everything else excluded | `lib/sources.ts` |
+| **Source vetting** | Tier 1 (company sources) and Tier 2 (trusted outlets, independent evaluators) rank first; the rest of the open web is Tier 3, ranked lower and labelled "Web"; social media, forums and video sites are blocked | `lib/sources.ts` |
 | **Conflict handling** | Disagreements are listed, never silently resolved; company sources win only for facts the company controls | prompt in `lib/prompts.ts`, UI in the "Still unclear" card |
 | **Orchestration** | Plan → retrieve → rank → write → check → verify, streamed live to the UI | `lib/pipeline.ts` |
 | **Structured outputs** | Every Claude call returns JSON validated against a schema | `lib/llm.ts`, `lib/prompts.ts` |
@@ -23,6 +25,19 @@ Named after Odin's raven Huginn ("Thought"), who flies out each day and reports 
 | **Evals** | Golden question set; claim support, key-point coverage (LLM-as-judge), primary-source share, cost, time; Haiku vs Sonnet; baseline vs Claude's built-in web search | `evals/` |
 | **Observability + SQL** | Every step logged with tokens, cost and time to SQLite; dashboard runs SQL over the logs | `lib/db.ts`, `lib/stats.ts`, `/admin` |
 | **Guardrails** | Per-visitor and global daily limits, 24-hour cache, anonymous visitor IDs | `lib/guard.ts` |
+
+## Results (final eval, 13 questions, 19 Dec 2026)
+
+| | Huginn (Haiku 5.5) | Huginn (Sonnet 5.5) | Plain Claude + web search |
+|---|---|---|---|
+| Key facts included (AI grader) | 75% | 75% | 79% |
+| Exact facts (checked by code) | 21 of 23 | 21 of 23 | 19 of 23 |
+| Claims backed by a source | 84% | 74% | no per-claim sources |
+| Unexplained jargon per answer | 11 | not measured | 15 |
+| Cost per answer | $0.042 | $0.115 | $0.019 |
+| Time per answer | 46 s | 47 s | 8 s |
+
+Haiku is the default: it passed the bars (no made-up facts, 80%+ of claims sourced, 75%+ of key facts) at about a third of Sonnet's cost. Caveats: one run (run-to-run noise was 10–15 points), and the AI grader hasn't been hand-checked yet.
 
 ## Run it on your Mac
 
@@ -57,7 +72,7 @@ npm run eval -- --limit 2 --baseline    # quick run, plus Claude's built-in web 
 
 Results go to `evals/results/` and show on the **How it works** page. A CSV of every claim verdict is saved so you can hand-check the judge on a sample.
 
-Rough cost of a full run (5 questions × 2 models, plus judging): well under $1, mostly from Sonnet.
+A full run (13 questions, Haiku and Sonnet, plus the plain-Claude baseline and judging) costs about $2. Use `--only` to rerun single questions for a few cents.
 
 ## Use Huginn from Claude Desktop (MCP)
 
@@ -86,8 +101,8 @@ Add this to Claude Desktop's config (Settings → Developer → Edit Config), th
 
 ## Project docs
 
-- [docs/decisions-log.md](docs/decisions-log.md): decisions, trade-offs and what was rejected
-- [docs/build-status.md](docs/build-status.md): what's built, what's verified, known issues
+- [Case study](https://sayalisheode01.github.io/huginn/) ([PDF](https://sayalisheode01.github.io/huginn/huginn-case-study.pdf)): the current story, decisions and results
+- [docs/decisions-log.md](docs/decisions-log.md) and [docs/build-status.md](docs/build-status.md): early-December snapshots, kept for history
 - [prototype/index.html](prototype/index.html): the earlier clickable prototype
 
 ## Security

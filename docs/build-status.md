@@ -1,3 +1,5 @@
+> Snapshot from early December 2026, kept for history. For current decisions and results, see the [case study](https://sayalisheode01.github.io/huginn/) and the README.
+
 # Build Status
 
 ## v1 beta (2 Dec 2026): full pipeline, runs locally
