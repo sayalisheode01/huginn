@@ -106,10 +106,10 @@ html, body { margin: 0; height: 100%; background: #15161A; overflow: hidden; }
 #bar button:disabled { opacity: .35; cursor: default; }
 #bar button:focus-visible { outline: 2px solid #FFF7EC; outline-offset: 2px; }
 #bar a { color: #FFD25E; }
-#count { min-width: 92px; text-align: center; font-variant-numeric: tabular-nums; }
+#nav-count { min-width: 92px; text-align: center; font-variant-numeric: tabular-nums; }
 #rotate { display: none; }
 #rotate { position: fixed; top: 16px; left: 0; right: 0; text-align: center; font: 400 14px/1.3 'Bricolage Grotesque', system-ui, sans-serif; color: #C9CCD6; }
-@media (orientation: portrait) and (max-width: 700px) { #rotate { display: block; } #bar { gap: 8px; } #bar button { padding: 8px 12px; } #count { min-width: 64px; } }
+@media (orientation: portrait) and (max-width: 700px) { #rotate { display: block; } #bar { gap: 8px; } #bar button { padding: 8px 12px; } #nav-count { min-width: 64px; } }
 @media (prefers-reduced-motion: reduce) { .cards .card { animation: none; } }
 @media print {
   @page { size: 1920px 1080px; margin: 0; }
@@ -495,9 +495,9 @@ html, body { margin: 0; height: 100%; background: #15161A; overflow: hidden; }
 
 </div></main>
 <nav id="bar" aria-label="Slides">
-  <button id="prev" aria-label="Previous slide">←</button>
-  <span id="count" aria-live="polite"></span>
-  <button id="next" aria-label="Next slide">→</button>
+  <button id="nav-prev" aria-label="Previous slide">←</button>
+  <span id="nav-count" aria-live="polite"></span>
+  <button id="nav-next" aria-label="Next slide">→</button>
   <button id="appx" aria-label="Jump to appendix">Appendix</button>
   <a href="huginn-case-study.pdf">PDF</a>
   </nav>
@@ -516,13 +516,13 @@ html, body { margin: 0; height: 100%; background: #15161A; overflow: hidden; }
   function show(n, push) {
     i = Math.max(0, Math.min(slides.length - 1, n));
     slides.forEach((el, k) => el.classList.toggle('on', k === i));
-    document.getElementById('count').textContent = (i + 1) + ' / ' + slides.length;
-    document.getElementById('prev').disabled = i === 0;
-    document.getElementById('next').disabled = i === slides.length - 1;
+    document.getElementById('nav-count').textContent = (i + 1) + ' / ' + slides.length;
+    document.getElementById('nav-prev').disabled = i === 0;
+    document.getElementById('nav-next').disabled = i === slides.length - 1;
     if (push !== false) history.replaceState(null, '', '#' + (i + 1));
   }
-  document.getElementById('prev').onclick = () => show(i - 1);
-  document.getElementById('next').onclick = () => show(i + 1);
+  document.getElementById('nav-prev').onclick = () => show(i - 1);
+  document.getElementById('nav-next').onclick = () => show(i + 1);
   const ap = document.getElementById('appx');
   if (appendixAt) ap.onclick = () => show(appendixAt - 1); else ap.hidden = true;
   addEventListener('keydown', e => {
