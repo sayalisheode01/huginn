@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Huginn case study · Sayali Sheode</title>
+<meta name="description" content="How I took Huginn, an AI tool for catching up on AI news with every claim checked, from problem to tested product.">
+<meta property="og:title" content="Huginn case study · Sayali Sheode">
+<meta property="og:description" content="Strategy, discovery, build and evals for an AI product that checks every claim.">
+<style>
+@font-face { font-family: 'Bricolage Grotesque'; font-style: normal; font-display: swap; font-weight: 200 800; font-stretch: 75% 100%;
+  src: url(fonts/bricolage-grotesque-latin-standard-normal.woff2) format('woff2');
+  unicode-range: U+20-7E, U+A0-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122, U+2212; }
+@font-face { font-family: 'Bricolage Grotesque'; font-style: normal; font-display: swap; font-weight: 200 800; font-stretch: 75% 100%;
+  src: url(fonts/bricolage-grotesque-latin-ext-standard-normal.woff2) format('woff2');
+  unicode-range: U+100-130, U+132-151, U+154-17E, U+1E80-1EF9; }
+:root {
+  /* Matches sayalisheode01.github.io: warm paper, ink, sun yellow, pastel tiles, Bricolage Grotesque */
+  --dark: #15161A;
+  --light: #FFF7EC;
+  --light2: #EFE9DE;
+  --card: #FFFFFF;
+  --line: #15161A;
+  --rule: #DCD3C3;
+  --accent: #15161A;
+  --accent-soft: #FFD25E;
+  --sun: #FFD25E;
+  --sky: #FFFFFF;
+  --mint: #FFEDB8;
+  --pink: #FFFFFF;
+  --lilac: #FFFFFF;
+  --amber: #FFD25E;
+  --body: #4B4E57;
+  --body-dark: #C9CCD6;
+  --head: 'Bricolage Grotesque', system-ui, sans-serif;
+  --text: 'Bricolage Grotesque', system-ui, sans-serif;
+}
+
+section {
+  padding: 128px;
+  background: var(--light);
+  color: var(--dark);
+  font-family: var(--text);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+section.dark { background: var(--dark); color: var(--light); }
+section.tint { background: var(--light2); }
+section.amber { background: var(--amber); color: var(--dark); }
+
+h1, h2, h3 { font-family: var(--head); margin: 0; letter-spacing: -0.03em; }
+h1 { font-size: 88px; line-height: 1.02; font-weight: 800; }
+h2 { font-size: 64px; line-height: 1.08; font-weight: 800; }
+h3 { font-size: 40px; line-height: 1.15; font-weight: 800; letter-spacing: -0.02em; }
+p { font-size: 30px; line-height: 1.45; margin: 0; color: var(--body); }
+.dark p { color: var(--body-dark); }
+.amber p { color: #2A2416; }
+
+.eyebrow { align-self: flex-start; font-family: var(--head); font-size: 24px; font-weight: 600; color: var(--dark); background: var(--sun); border: 2px solid var(--dark); border-radius: 999px; padding: 6px 22px; margin: 0 0 28px; }
+.dark .eyebrow { background: transparent; color: var(--sun); border-color: var(--sun); }
+.amber .eyebrow { background: #fff; color: var(--dark); }
+.tint .eyebrow { background: #fff; }
+.lead { font-size: 40px; line-height: 1.35; color: var(--body); margin-top: 32px; max-width: 1400px; }
+.dark .lead { color: var(--body-dark); }
+
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; margin-top: 72px; }
+.card { background: var(--card); border: 2px solid var(--line); border-radius: 26px; padding: 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; }
+.tint .cards .card:nth-child(n) { background: #fff; }
+.card h3 { color: var(--dark); }
+.card .tag { align-self: flex-start; font-family: var(--head); font-size: 22px; font-weight: 600; color: var(--dark); border: 2px solid var(--dark); border-radius: 999px; padding: 4px 16px; background: transparent; }
+.card .num { font-family: var(--head); font-size: 80px; font-weight: 700; color: var(--dark); line-height: 1; }
+.card.bad .num { color: #B3261E; }
+
+.big { font-family: var(--head); font-size: 140px; font-weight: 700; line-height: 1; margin: 0; color: var(--dark); }
+.dark .big { color: var(--light); }
+.amber .big { color: var(--dark); }
+.bigrow { display: flex; gap: 96px; margin-top: 64px; align-items: flex-end; }
+.bigrow .stat p { margin-top: 16px; font-size: 30px; }
+.bigrow .stat p.big { margin-top: 0; font-size: 140px; }
+
+.foot { position: absolute; left: 128px; bottom: 64px; width: 1664px; font-size: 24px; color: var(--body); margin: 0; }
+.dark .foot { color: var(--body-dark); }
+
+table.cmp { border-collapse: collapse; margin-top: 48px; width: 1664px; font-size: 30px; }
+table.cmp th { font-family: var(--head); font-size: 28px; font-weight: 600; text-align: left; color: var(--body); padding: 16px 24px; border-bottom: 2px solid var(--dark); }
+table.cmp td { padding: 18px 24px; border-bottom: 1px solid var(--rule); color: var(--dark); }
+table.cmp td.win { font-weight: 700; color: var(--dark); background: var(--mint); }
+table.cmp .col-h { background: var(--sun); }
+
+.steps p.step { position: absolute; margin: 0; white-space: nowrap; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } }
+.cards .card { animation: rise 0.5s ease both; }
+.cards .card:nth-child(2) { animation-delay: 0.15s; }
+.cards .card:nth-child(3) { animation-delay: 0.3s; }
+
+html, body { margin: 0; height: 100%; background: #15161A; overflow: hidden; }
+#stage { position: fixed; inset: 0 0 56px 0; display: flex; align-items: center; justify-content: center; }
+#deck { position: relative; width: 1920px; height: 1080px; transform-origin: center center; flex: none; }
+#deck > section { position: absolute; inset: 0; width: 1920px; height: 1080px; display: none; overflow: hidden; border-radius: 4px; }
+#deck > section.on { display: flex; }
+#bar { position: fixed; left: 0; right: 0; bottom: 0; height: 56px; display: flex; align-items: center; justify-content: center; gap: 16px;
+  font: 600 15px/1 'Bricolage Grotesque', system-ui, sans-serif; color: #C9CCD6; }
+#bar button { font: inherit; color: #15161A; background: #FFD25E; border: 0; border-radius: 999px; padding: 9px 18px; cursor: pointer; }
+#bar button:disabled { opacity: .35; cursor: default; }
+#bar button:focus-visible { outline: 2px solid #FFF7EC; outline-offset: 2px; }
+#bar a { color: #FFD25E; }
+#count { min-width: 92px; text-align: center; font-variant-numeric: tabular-nums; }
+#rotate { display: none; }
+#rotate { position: fixed; top: 16px; left: 0; right: 0; text-align: center; font: 400 14px/1.3 'Bricolage Grotesque', system-ui, sans-serif; color: #C9CCD6; }
+@media (orientation: portrait) and (max-width: 700px) { #rotate { display: block; } #bar { gap: 8px; } #bar button { padding: 8px 12px; } #count { min-width: 64px; } }
+@media (prefers-reduced-motion: reduce) { .cards .card { animation: none; } }
+@media print {
+  @page { size: 1920px 1080px; margin: 0; }
+  html, body { overflow: visible; height: auto; background: none; }
+  #stage { position: static; display: block; }
+  #deck { transform: none !important; width: auto; height: auto; }
+  #deck > section { display: flex !important; position: relative; break-after: page; border-radius: 0; }
+  #deck > section .card { animation: none; }
+  #bar { display: none; }
+}
+</style>
+</head>
+<body>
+<main id="stage"><div id="deck">
+<section id="cover" class="dark" style="justify-content:center">
+<p class="eyebrow">Case study · Sayali Sheode · December 2026</p>
+<h1>Huginn: catch up on AI news in two minutes, and check every claim</h1>
+<p class="lead">From strategy and discovery to design, roadmap, build and evals: how I took an AI learning tool from problem to tested product.</p>
+
+</section>
+
+<section id="name">
+<div style="display:grid;grid-template-columns:640px 1fr;gap:96px;align-items:center;flex:1">
+<img src="odin.jpg" alt="Odin, seen from behind on a mountain ledge, watching two ravens fly out over a misty fjord at sunrise" width="640" height="640" style="width:640px;height:640px;object-fit:cover;border-radius:26px;border:2px solid var(--dark);display:block">
+<div style="display:flex;flex-direction:column">
+<p class="eyebrow">Why “Huginn”</p>
+<h2>Named after the raven that brings back the news</h2>
+<p style="margin-top:32px">In Norse myth, Odin sends two ravens out over the world each morning. They fly back and tell him what happened.</p>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:48px">
+<div class="card" style="padding:36px"><p class="tag">This product</p><h3>Huginn · “thought”</h3><p style="font-size:26px">Goes out, finds what just changed, and reports back with sources.</p></div>
+<div class="card" style="padding:36px"><p class="tag">On the roadmap</p><h3>Muninn · “memory”</h3><p style="font-size:26px">Keeps what you learned, so you can recall it later.</p></div>
+</div>
+<p style="margin-top:32px;font-size:24px">Say it “HOO-gin”. The ravens appear in the Poetic Edda (Grímnismál). Image made with AI.</p>
+</div>
+</div>
+
+</section>
+
+<section id="moment">
+<p class="eyebrow">The problem</p>
+<h2>AI changes faster than anyone can keep up with</h2>
+<div class="cards">
+<div class="card"><p class="tag">Too much</p><h3>Finding and filtering</h3><p>New models, prices and rules every week, spread across articles, blogs, newsletters and YouTube.</p></div>
+<div class="card"><p class="tag">Too slow</p><h3>Making sense of it</h3><p>Saving more only adds to the pile. Long chatbot answers take several prompts to become useful.</p></div>
+<div class="card"><p class="tag">Too risky</p><h3>Trusting it</h3><p>Hype and jargon everywhere, and AI answers can state numbers no source supports.</p></div>
+</div>
+<p style="margin-top:56px;font-size:34px;color:var(--dark);font-family:var(--head)">The need: the right, trustworthy information at the right moment, in a quick and easy format.</p>
+
+</section>
+
+<section id="canvas" style="padding-top:84px;padding-bottom:72px">
+<style>
+#canvas .cv { display:grid; grid-template-columns:repeat(6,1fr); gap:14px; margin-top:22px; align-content:start; }
+#canvas .box { border:2px solid var(--dark); border-radius:20px; padding:16px 24px 18px; box-sizing:border-box; display:flex; flex-direction:column; gap:6px; background:#fff; }
+#canvas .box p { font-size:20px; line-height:1.34; color:var(--dark); }
+#canvas .box .tag { align-self:flex-start; font-family:var(--head); font-size:18px; font-weight:600; border:2px solid var(--dark); border-radius:999px; padding:1px 12px; margin-bottom:2px; }
+#canvas .top { grid-column:span 3; background:var(--sun); }
+#canvas .mid { grid-column:span 2; }
+#canvas .bot { grid-column:span 3; background:var(--dark); }
+#canvas .bot p { color:#C9CCD6; }
+#canvas .bot b { color:#FFF7EC; }
+#canvas .bot .tag { border-color:var(--sun); color:var(--sun); }
+</style>
+<p class="eyebrow">Strategy · Product strategy canvas</p>
+<h2>The business case on one page</h2>
+<div class="cv">
+<div class="box top"><p class="tag">Vision and mission</p>
+<p><b>End state:</b> anyone understands what just changed in AI in minutes, and trusts what they read.</p>
+<p><b>Difference:</b> people stop drowning in AI news and stop repeating unchecked claims.</p>
+<p><b>What it takes:</b> one question becomes a short path where every claim links to its source.</p></div>
+<div class="box top"><p class="tag">Values</p>
+<p><b>Core:</b> trust over fluency, plain words over jargon, thrifty by default, honest about gaps.</p>
+<p><b>In practice:</b> a claim with no source gets cut; the cheaper model wins unless a test proves otherwise.</p>
+<p><b>Behaviours:</b> set the bar before building; report misses, don’t hide them.</p></div>
+<div class="box mid"><p class="tag">Arenas</p>
+<p><b>Market:</b> AI news and explainers, in English, on a laptop and inside Claude.</p>
+<p><b>Customers:</b> B2C. Busy professionals outside AI, PMs first. Free.</p>
+<p><b>Say no to:</b> general news, AI researchers, quizzes, video, a phone app.</p></div>
+<div class="box mid"><p class="tag">Bets</p>
+<p><b>Big rock:</b> a short, checked answer beats a feed or a long chat reply.</p>
+<p><b>Must-win:</b> trust. A claim with no source means no reason to use Huginn.</p>
+<p><b>Investment:</b> build ranking, checks and evals; buy search and models.</p></div>
+<div class="box mid"><p class="tag">Competencies</p>
+<p><b>Distinctive:</b> company sources first, two checks per claim, a hard-fact eval set.</p>
+<p><b>Value:</b> catch up in minutes, with proof one tap away.</p>
+<p><b>Moat:</b> weak today. Checked paths and evals grow, but can be copied.</p></div>
+<div class="box bot"><p class="tag">Metrics</p>
+<p><b>KPIs:</b> 0 made-up facts, 80%+ claims sourced, 75%+ key facts, cost and time per answer.</p>
+<p><b>Goals:</b> now, pass the bars on the cheapest model (done: 75%, 84%, 4¢). Next, testers save time. Later, weekly return.</p>
+<p><b>Tracking:</b> an eval run after every change; a run log of cost, time and errors.</p></div>
+<div class="box bot"><p class="tag">Hurdles, and how I handle them</p>
+<p><b>Risks:</b> free chatbots feel good enough; AI makes things up; news must be quoted briefly and linked.</p>
+<p><b>Constraints:</b> one builder at 1–2 hours a day, $20 a month, 46 s an answer, one user so far.</p>
+<p><b>Mitigation:</b> verifier and evals, short linked quotes, budget caps, five testers next.</p></div>
+</div>
+
+</section>
+
+<section id="personas">
+<p class="eyebrow">Customer · Proto-personas</p>
+<h2>Who it’s for, and who it isn’t</h2>
+<div class="cards" style="margin-top:56px">
+<div class="card"><p class="tag">Primary</p><h3>The PM expected to know</h3><p>Follows tech news, not AI papers. Gets asked “what does this mean for us?” in meetings. Has 10 minutes, not an hour.</p><p><b style="color:var(--dark)">Pain:</b> long answers, jargon, and no way to check them.</p></div>
+<div class="card"><p class="tag">Secondary</p><h3>The leader who needs the takeaway</h3><p>Makes calls on tools, budgets and vendors. Needs what changed, the price and the risk, with the source.</p><p><b style="color:var(--dark)">Pain:</b> hype that reads the same as fact.</p></div>
+<div class="card" style="background:transparent;border:2px dashed var(--line)"><p class="tag" style="color:#B3261E;border-color:#B3261E">Not for</p><h3>The AI specialist</h3><p>Reads papers and model cards directly and wants depth, not a two-minute path.</p><p><b style="color:var(--dark)">Why say no:</b> serving both would make it long again.</p></div>
+</div>
+<p style="margin-top:40px;font-size:24px">Proto-personas, built from my own experience as a PM. Not validated yet: that is the first discovery test.</p>
+
+</section>
+
+<section id="job">
+<p class="eyebrow">Customer · Job to be done</p>
+<h2>Understand what changed, fast, and trust it</h2>
+<p style="margin-top:48px;font-size:38px;line-height:1.4;color:var(--dark);font-family:var(--head);max-width:1600px">As a PM outside AI, <span style="background:var(--sun);padding:0 8px;border-radius:8px">when</span> a big AI change hits my feeds or comes up at work, <span style="background:var(--sun);padding:0 8px;border-radius:8px">I want</span> the key facts in plain words with sources, <span style="background:var(--sun);padding:0 8px;border-radius:8px">so I can</span> understand it and talk about it with confidence.</p>
+<div class="cards" style="margin-top:64px;gap:32px">
+<div class="card" style="padding:36px"><p class="tag">Functional</p><h3>Get the key facts</h3><p>Who did what, when, how much, and why it matters.</p></div>
+<div class="card" style="padding:36px"><p class="tag">Emotional</p><h3>Feel confident</h3><p>Not buried in jargon or hype, and sure the facts are real.</p></div>
+<div class="card" style="padding:36px"><p class="tag">Social</p><h3>Hold my own</h3><p>Speak about it with colleagues without bluffing.</p></div>
+</div>
+<p style="margin-top:48px;font-size:26px"><b style="color:var(--dark)">High-opportunity job?</b> Important (credibility at work), poorly served today (long, unchecked answers), and frequent (weekly). The first two are my evidence; how often others need it is untested.</p>
+
+</section>
+
+<section id="landscape" style="padding:128px 128px 160px">
+<p class="eyebrow">Competitive landscape</p>
+<h2>Everyone else starts from content you already found</h2>
+<table class="cmp" style="margin-top:40px;font-size:28px">
+<tr><th style="width:300px">Tool</th><th style="width:300px">Starts from</th><th>What’s missing for “catch me up”</th></tr>
+<tr><td>Feedly</td><td>Sources you follow</td><td>You still pick sources; its AI summarizes articles in your feeds</td></tr>
+<tr><td>Readwise Reader</td><td>Articles you saved</td><td>You save and read first; its AI answers questions as you read</td></tr>
+<tr><td>Recall</td><td>Content you saved</td><td>Summaries and spaced review of what you found, not finding it</td></tr>
+<tr><td>NotebookLM</td><td>Sources you upload</td><td>Grounded answers and quizzes, but you bring the sources</td></tr>
+<tr><td>Chatbot + web search</td><td>Your question</td><td>Fast and fluent, but long answers with no check on each claim</td></tr>
+<tr><td class="col-h" style="font-weight:600">Huginn</td><td class="col-h" style="font-weight:600">Your question</td><td class="col-h" style="font-weight:600">Finds the sources, checks every claim, keeps it short</td></tr>
+</table>
+<p class="foot">From each company’s own site and app store listing, checked December 2026.</p>
+
+</section>
+
+<section id="how" style="padding:128px 128px 160px">
+<p class="eyebrow">How it works</p>
+<h2>Every claim passes two checks before a reader sees it</h2>
+<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:16px;margin-top:72px">
+<div class="card" style="padding:28px 24px"><p class="tag">Step 1</p><h3 style="font-size:32px">Plan</h3><p style="font-size:24px">Picks the focus and 3 to 4 sub-questions</p></div>
+<div class="card" style="padding:28px 24px"><p class="tag">Step 2</p><h3 style="font-size:32px">Search</h3><p style="font-size:24px">Open web, company sites ranked first</p></div>
+<div class="card" style="padding:28px 24px"><p class="tag">Step 3</p><h3 style="font-size:32px">Rank</h3><p style="font-size:24px">Keeps the best snippets, prices and dates first</p></div>
+<div class="card" style="padding:28px 24px"><p class="tag">Step 4</p><h3 style="font-size:32px">Write</h3><p style="font-size:24px">Key facts first, then cards that cite snippets</p></div>
+<div class="card" style="padding:28px 24px;background:var(--accent-soft);border-color:var(--accent)"><p class="tag">Check 1</p><h3 style="font-size:32px">Code</h3><p style="font-size:24px;color:var(--dark)">Every citation exists; numbers match the source</p></div>
+<div class="card" style="padding:28px 24px;background:var(--accent-soft);border-color:var(--accent)"><p class="tag">Check 2</p><h3 style="font-size:32px">Fact-check</h3><p style="font-size:24px;color:var(--dark)">A second Claude call drops unsupported claims</p></div>
+<div class="card" style="padding:28px 24px;background:var(--dark);border-color:var(--dark)"><p class="tag" style="color:var(--sun);border-color:var(--sun);background:transparent">Reader</p><h3 style="font-size:32px;color:var(--light)">Cards</h3><p style="font-size:24px;color:var(--body-dark)">In the web app, or inside Claude via MCP</p></div>
+</div>
+<p style="margin-top:48px">Every step is logged with its cost, time and errors, and 13 test questions run after each change.</p>
+<p class="foot">Built with Next.js, Claude Haiku 5.5 and Exa search. Runs as a web app and as an MCP server.</p>
+
+</section>
+
+<section id="bars">
+<p class="eyebrow">Defining success</p>
+<h2>I set the bar before tuning anything</h2>
+<div class="cards">
+<div class="card"><p class="num">0</p><h3>made-up facts</h3><p>Without trust, nothing else matters.</p></div>
+<div class="card"><p class="num">80%</p><h3>of claims backed by a source</h3><p>Every claim should be checkable.</p></div>
+<div class="card"><p class="num">75%</p><h3>of key facts included</h3><p>Missing facts means failing the job.</p></div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:32px;margin-top:48px">
+<p><b style="color:var(--dark)">Thrifty rule:</b> use the cheaper model unless the bigger one proves it delivers more.</p>
+<p><b style="color:var(--dark)">Golden dataset:</b> 13 questions, 5 news, 3 explainers, 2 honesty checks and 3 hallucination traps.</p>
+<p><b style="color:var(--dark)">The benchmark:</b> plain Claude with web search, to answer “why not just ask Claude?”</p>
+</div>
+
+</section>
+
+<section id="humbling" class="amber" style="justify-content:center;padding:128px 128px 160px">
+<p class="eyebrow">The first result</p>
+<h2 style="max-width:1400px">The tool I built was losing to the obvious alternative</h2>
+<div class="bigrow">
+<div class="stat"><p class="big">37%</p><p>of key facts included by Huginn</p></div>
+<div class="stat"><p class="big">74%</p><p>by plain Claude with web search</p></div>
+</div>
+<p class="foot" style="color:#2A2416">First eval, 5 questions, 17 December 2026</p>
+
+</section>
+
+<section id="divedeep">
+<p class="eyebrow">Dive deep</p>
+<h2>Before building more, I traced where each fact got lost</h2>
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:56px">
+<div class="card"><p class="tag">Search</p><p class="num">0</p><p>facts lost: search found every one</p></div>
+<div class="card" style="border-color:#B3261E"><p class="tag">Ranking</p><p class="num" style="color:#B3261E">1–3</p><p>lost per run before the writer saw them</p></div>
+<div class="card" style="border-color:#B3261E"><p class="tag">Writing</p><p class="num" style="color:#B3261E">3–5</p><p>lost per run while keeping cards short</p></div>
+<div class="card"><p class="tag">Fact-check</p><p class="num">0</p><p>facts lost: the checks weren’t the issue</p></div>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:40px">
+<div><h3>Didn’t build</h3><p style="margin-top:8px">An agent that searches again when facts are missing. Search wasn’t the problem.</p></div>
+<div><h3>Fixed instead</h3><p style="margin-top:8px">A ranking bug that cut snippets by position, not relevance, and the writer’s priorities.</p></div>
+</div>
+
+</section>
+
+<section id="tradeoffs">
+<p class="eyebrow">Trade-offs</p>
+<h2>Three trade-offs, each settled by a test</h2>
+<div class="cards">
+<div class="card"><p class="tag">Accuracy over speed</p><h3>Kept the thinking step</h3><p class="num">39% → 61%</p><p>key facts with thinking on. Answers slowed from 17 to 46 seconds; before a meeting, wrong costs more than slow.</p></div>
+<div class="card"><p class="tag">Room to say it</p><h3>Gave each card a third point</h3><p class="num">8 → 12</p><p>of 15 exact facts kept. Clarity rose from 3.2 to 3.6, at the same cost.</p></div>
+<div class="card"><p class="tag">Right data first</p><h3>Searched the open web</h3><p class="num">0 → 2</p><p>of 3 facts on a June story. Company sources rank first, other pages are labelled “Web”, and social media stays out.</p></div>
+</div>
+
+</section>
+
+<section id="thrifty" class="tint">
+<p class="eyebrow">Be frugal</p>
+<h2>The cheaper model, once it proved itself</h2>
+<p class="lead" style="margin-top:24px">Rule: use the cheaper model unless the bigger one proves it delivers more. It didn’t.</p>
+<table class="cmp">
+<tr><th>13 questions</th><th class="col-h">Haiku 5.5 (chosen)</th><th>Sonnet 5.5</th></tr>
+<tr><td>Key facts included</td><td class="col-h">75%</td><td>75%</td></tr>
+<tr><td>Exact facts</td><td class="col-h">21 of 23</td><td>21 of 23</td></tr>
+<tr><td>Claims backed by a source</td><td class="col-h win">84%, better</td><td>74%</td></tr>
+<tr><td>Cost per answer</td><td class="col-h win">$0.042, a third</td><td>$0.115</td></tr>
+</table>
+
+</section>
+
+<section id="progress" class="dark" style="justify-content:center;padding:128px 128px 160px">
+<p class="eyebrow">The result</p>
+<h2>Key facts doubled, on the cheapest model</h2>
+<div class="bigrow">
+<div class="stat"><p class="big">37% → 75%</p><p>key facts included</p></div>
+<div class="stat"><p class="big" style="color:var(--sun)">91%</p><p>exact facts, up from 52%</p></div>
+</div>
+<p class="foot">Part of the key-facts gain comes from a fairer answer key. Exact facts, checked by code, are the cleaner measure.</p>
+
+</section>
+
+<section id="result">
+<p class="eyebrow">Huginn vs plain Claude</p>
+<h2>As complete as plain Claude, easier to read, and checkable</h2>
+<table class="cmp">
+<tr><th>13 questions</th><th class="col-h">Huginn</th><th>Plain Claude + web search</th></tr>
+<tr><td>Key facts included</td><td class="col-h">75%</td><td>79%</td></tr>
+<tr><td>Exact facts (prices, names)</td><td class="col-h win">21 of 23</td><td>19 of 23</td></tr>
+<tr><td>Claims backed by a source</td><td class="col-h win">84%</td><td>No per-claim sources</td></tr>
+<tr><td>Invented numbers</td><td class="col-h win">None</td><td>Survey stats with no source</td></tr>
+<tr><td>Unexplained jargon per answer</td><td class="col-h win">11 terms</td><td>15 terms</td></tr>
+<tr><td>Cost and time per answer</td><td class="col-h">$0.042, 46 s</td><td class="win">$0.019, 8 s</td></tr>
+</table>
+<p style="margin-top:32px">The trade-off: about 40 seconds and 2 cents more buys a short, plain-language answer you can check line by line.</p>
+
+</section>
+
+<section id="principles">
+<p class="eyebrow">How I worked</p>
+<h2>Six principles behind the decisions</h2>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:32px;margin-top:48px">
+<div class="card" style="padding:36px;gap:12px"><p class="tag">Customer obsession</p><p style="font-size:26px;line-height:1.4;color:var(--dark);font-weight:600">Work backwards from what the reader needs.</p><p style="font-size:26px;line-height:1.4"><b style="color:var(--dark)">Led to:</b> 28 claims cut to 4–5 plain cards.</p></div>
+<div class="card" style="padding:36px;gap:12px"><p class="tag">Be frugal</p><p style="font-size:26px;line-height:1.4;color:var(--dark);font-weight:600">Spend only where a test shows it pays.</p><p style="font-size:26px;line-height:1.4"><b style="color:var(--dark)">Led to:</b> the cheapest model that passed; no new agent.</p></div>
+<div class="card" style="padding:36px;gap:12px"><p class="tag">Dive deep</p><p style="font-size:26px;line-height:1.4;color:var(--dark);font-weight:600">Find the cause before picking a fix.</p><p style="font-size:26px;line-height:1.4"><b style="color:var(--dark)">Led to:</b> fixed a ranking bug, and the model now reasons step by step before it writes.</p></div>
+<div class="card" style="padding:36px;gap:12px"><p class="tag">Insist on high standards</p><p style="font-size:26px;line-height:1.4;color:var(--dark);font-weight:600">Define good before seeing results.</p><p style="font-size:26px;line-height:1.4"><b style="color:var(--dark)">Led to:</b> a golden dataset and pass bars, fixed before tuning; accuracy over speed.</p></div>
+<div class="card" style="padding:36px;gap:12px"><p class="tag">Earn trust</p><p style="font-size:26px;line-height:1.4;color:var(--dark);font-weight:600">Show the evidence, including the misses.</p><p style="font-size:26px;line-height:1.4"><b style="color:var(--dark)">Led to:</b> a source on every claim; flags reported.</p></div>
+<div class="card" style="padding:36px;gap:12px"><p class="tag">Decide with data</p><p style="font-size:26px;line-height:1.4;color:var(--dark);font-weight:600">Opinions start a debate; tests end it.</p><p style="font-size:26px;line-height:1.4"><b style="color:var(--dark)">Led to:</b> every call in this deck cites its test.</p></div>
+</div>
+</section>
+
+<section id="next" class="dark">
+<p class="eyebrow">What I learned</p>
+<h2>Three lessons I’d bring to any AI product</h2>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:48px;margin-top:56px">
+<div style="display:flex;flex-direction:column;gap:14px"><p style="font-family:var(--head);font-size:56px;font-weight:700;line-height:1;color:var(--sun)">0 · 80% · 75%</p><h3 style="color:var(--light)">Set the bar first</h3><p>Pass bars written before tuning kept every decision honest.</p><p style="font-size:26px"><b style="color:var(--light)">The proof:</b> made-up facts, sourced claims and key facts, fixed on a 13-question golden dataset before any tuning. Every call now logs its cost and a trace, so each change is measured against those bars and improved.</p></div>
+<div style="display:flex;flex-direction:column;gap:14px"><p style="font-family:var(--head);font-size:56px;font-weight:700;line-height:1;color:var(--sun)">0 lost in search</p><h3 style="color:var(--light)">Trace before you build</h3><p>The problem wasn’t where I expected. Tracing saved me from building an agent nobody needed.</p><p style="font-size:26px"><b style="color:var(--light)">The proof:</b> ranking and writing lost 1 to 5 facts per run, so I fixed a ranking bug and the writer’s priorities instead.</p></div>
+<div style="display:flex;flex-direction:column;gap:14px"><p style="font-family:var(--head);font-size:56px;font-weight:700;line-height:1;color:var(--sun)">A third the cost</p><h3 style="color:var(--light)">Cheaper can be enough</h3><p>The small model matched the big one, but only after the evals proved it.</p><p style="font-size:26px"><b style="color:var(--light)">The proof:</b> Haiku matched Sonnet on key facts (75%) and exact facts (21 of 23), sourced more claims, and cost $0.042 against $0.115.</p></div>
+</div>
+<div style="margin-top:auto;display:flex;gap:64px">
+<p style="font-size:28px"><b style="color:var(--light)">Demo video:</b> [link coming soon]</p>
+<p style="font-size:28px"><b style="color:var(--light)">Code:</b> <a href="https://github.com/sayalisheode01/huginn" style="color:var(--sun)">github.com/sayalisheode01/huginn</a></p>
+</div>
+</section>
+
+<section id="appendix" class="dark" style="justify-content:center">
+<p class="eyebrow">Appendix</p>
+<h1 style="color:var(--light)">More detail, for anyone who wants to dig in</h1>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:64px;margin-top:64px;max-width:1500px">
+<div><h3 style="color:var(--light)">A. How I got there</h3><p style="margin-top:16px">Real, win, worth · five discovery hypotheses · the concept · scope · iterations · build vs buy</p></div>
+<div><h3 style="color:var(--light)">B. What’s next</h3><p style="margin-top:16px">A roadmap built around outcomes, from real testers to Muninn, the memory raven</p></div>
+</div>
+
+</section>
+
+<section id="opportunity">
+<p class="eyebrow">Opportunity · Real, Win, Worth</p>
+<h2>Is it real, can it win, is it worth it?</h2>
+<div class="cards">
+<div class="card"><p class="tag">Real</p><h3>A real need</h3><p>My own overload, and a hand test: of 19 sources I found for one story, only 3 were the companies’ own. Broader demand is still a hypothesis.</p></div>
+<div class="card"><p class="tag">Win</p><h3>A gap to fill</h3><p>Existing tools start from content you already found. Huginn starts from your question, then finds and checks the sources for you.</p></div>
+<div class="card"><p class="tag">Worth</p><h3>Worth building</h3><p>About 4 cents an answer, and it shows end-to-end AI product skills: retrieval, evals, MCP and cost trade-offs.</p></div>
+</div>
+
+</section>
+
+<section id="discovery" class="tint">
+<p class="eyebrow">Discovery · Five hypotheses</p>
+<h2>What I believed, and what I’ve tested</h2>
+<table class="cmp" style="margin-top:40px">
+<tr><th style="width:300px">Hypothesis</th><th>What I believe</th><th style="width:520px">Status</th></tr>
+<tr><td style="font-weight:600">Persona</td><td>Busy PMs outside AI are the right first users</td><td>Me only (n = 1)</td></tr>
+<tr><td style="font-weight:600">Problem</td><td>Keeping up is painful, and trust is the hard part</td><td>My overload; hand test: 3 of 19 sources were the companies’ own</td></tr>
+<tr><td style="font-weight:600">Product</td><td>A short, cited path beats a long chat answer</td><td class="win">Tested: 13-question evals against plain Claude</td></tr>
+<tr><td style="font-weight:600">Value</td><td>People will choose it over a free chatbot</td><td>Not tested: five testers next</td></tr>
+<tr><td style="font-weight:600">Willingness to pay</td><td>Free for now; about 4¢ an answer to run</td><td>Not tested: a portfolio product</td></tr>
+</table>
+
+</section>
+
+<section id="bet" class="tint">
+<p class="eyebrow">Product design · The concept</p>
+<div style="display:flex;gap:96px;align-items:flex-start;margin-top:8px">
+<h2 style="width:760px;flex:none">A two-minute path where every claim links to its source</h2>
+<div style="display:flex;flex-direction:column;gap:40px;padding-top:8px">
+<div><h3>Who it’s for</h3><p style="margin-top:8px">A PM who follows tech news but doesn’t speak AI jargon.</p></div>
+<div><h3>What they get</h3><p style="margin-top:8px">4 to 5 short cards that explain what happened and why it matters, in plain words.</p></div>
+<div><h3>Why they can trust it</h3><p style="margin-top:8px">A source behind every claim, one tap away, and an honest “still unclear” card.</p></div>
+</div>
+</div>
+
+</section>
+
+<section id="scope">
+<p class="eyebrow">Product design · Scope</p>
+<h2>What made the cut, and what I said no to</h2>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:64px">
+<div class="card"><p class="tag">In v1</p>
+<p><b style="color:var(--dark)">A learning tool, not a news feed:</b> one question becomes one short path.</p>
+<p><b style="color:var(--dark)">One domain:</b> AI news, for PMs.</p>
+<p><b style="color:var(--dark)">A laptop-first website,</b> because that’s how reviewers will open it.</p>
+<p><b style="color:var(--dark)">Inside Claude too,</b> as an MCP server.</p>
+</div>
+<div class="card"><p class="tag" style="color:#B3261E;border-color:#B3261E">Not in v1, and why</p>
+<p><b style="color:var(--dark)">Quizzes and memory:</b> NotebookLM already does quizzes; saved for a later product.</p>
+<p><b style="color:var(--dark)">Video summaries:</b> slow, costly and hard to cite.</p>
+<p><b style="color:var(--dark)">A phone app:</b> not where reviewers will look.</p>
+<p><b style="color:var(--dark)">Public hosting:</b> video and code first; hosting later, with a budget.</p>
+</div>
+</div>
+
+</section>
+
+<section id="prototype" class="tint">
+<p class="eyebrow">Product design · Iterations</p>
+<h2>Using it myself reshaped the product</h2>
+<table class="cmp" style="margin-top:48px">
+<tr><th style="width:50%">What I saw</th><th>What changed</th></tr>
+<tr><td>“Next” buttons and sideways swipes felt like work</td><td>A simple scroll, with a chat box for follow-ups</td></tr>
+<tr><td>The first real answer had 28 claims and lots of jargon</td><td>4 to 5 short cards, in plain language by default</td></tr>
+<tr><td>A source on every line cluttered the page</td><td>Tiny citation numbers; tap one to see the passage</td></tr>
+<tr><td>Broad questions pulled in minor news</td><td>Focus on the 1 to 3 things that matter; the rest listed apart</td></tr>
+<tr><td>“Partly supported” labels confused me as a reader</td><td>Hidden from readers, kept in the run log</td></tr>
+</table>
+<p class="foot">Feedback from my own use (n = 1). Five outside testers are a next step.</p>
+
+</section>
+
+<section id="buildbuy">
+<p class="eyebrow">Build vs buy</p>
+<h2>Buy the search, build the trust layer</h2>
+<div class="cards">
+<div class="card"><p class="tag">Bought</p><h3>Search and models</h3><p>Exa returns full page text, so I control what’s quoted. I compared six search providers and Claude’s own search, which became the benchmark.</p></div>
+<div class="card"><p class="tag">Built</p><h3>What makes it trustworthy</h3><p>Planning, ranking, citations, both checks, the evals, a run log of every cost and error, and the MCP server.</p></div>
+<div class="card"><p class="tag">Designed in</p><h3>Cost and privacy</h3><p>Search sees only the planned topic, never the visitor’s words. A hosting plan with a $20 monthly budget and no dead ends for recruiters.</p></div>
+</div>
+
+</section>
+
+<section id="roadmap" class="tint">
+<p class="eyebrow">Planning · Now, next, later</p>
+<h2>A roadmap built around outcomes, not features</h2>
+<div class="cards">
+<div class="card" style="border-color:var(--accent)"><p class="tag">Now · done</p><h3>Trustworthy answers</h3><p>Cited paths, two checks on every claim, 13-question evals, and MCP.</p><p style="color:var(--dark)"><b>Outcome:</b> pass the quality bars on the cheapest model.</p></div>
+<div class="card"><p class="tag">Next</p><h3>Real people using it</h3><p>Repeat evals, faster answers from pre-built topics, hosting with a $20 monthly budget, then 5 testers.</p><p style="color:var(--dark)"><b>Outcome:</b> testers say it saved them time.</p></div>
+<div class="card"><p class="tag">Later</p><h3>Remember and personalise</h3><p>Muninn, the memory raven: saved paths and quick recall checks. A personal “Just happened” list.</p><p style="color:var(--dark)"><b>Outcome:</b> people come back weekly.</p></div>
+</div>
+
+</section>
+
+</div></main>
+<nav id="bar" aria-label="Slides">
+  <button id="prev" aria-label="Previous slide">←</button>
+  <span id="count" aria-live="polite"></span>
+  <button id="next" aria-label="Next slide">→</button>
+  <button id="appx" aria-label="Jump to appendix">Appendix</button>
+  <a href="huginn-case-study.pdf">PDF</a>
+  </nav>
+<p id="rotate">Turn your phone sideways for bigger slides</p>
+<script>
+(() => {
+  const deck = document.getElementById('deck');
+  const slides = [...deck.children];
+  const appendixAt = 18;
+  let i = 0;
+  function fit() {
+    const stage = document.getElementById('stage');
+    const s = Math.min(stage.clientWidth / 1920, stage.clientHeight / 1080) * 0.97;
+    deck.style.transform = 'scale(' + s + ')';
+  }
+  function show(n, push) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((el, k) => el.classList.toggle('on', k === i));
+    document.getElementById('count').textContent = (i + 1) + ' / ' + slides.length;
+    document.getElementById('prev').disabled = i === 0;
+    document.getElementById('next').disabled = i === slides.length - 1;
+    if (push !== false) history.replaceState(null, '', '#' + (i + 1));
+  }
+  document.getElementById('prev').onclick = () => show(i - 1);
+  document.getElementById('next').onclick = () => show(i + 1);
+  const ap = document.getElementById('appx');
+  if (appendixAt) ap.onclick = () => show(appendixAt - 1); else ap.hidden = true;
+  addEventListener('keydown', e => {
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); show(i + 1); }
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); show(i - 1); }
+    if (e.key === 'Home') show(0);
+    if (e.key === 'End') show(slides.length - 1);
+  });
+  let x0 = null;
+  addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+  addEventListener('touchend', e => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0; x0 = null;
+    if (Math.abs(dx) > 40) show(i + (dx < 0 ? 1 : -1));
+  });
+  addEventListener('resize', fit);
+  addEventListener('hashchange', () => show((parseInt(location.hash.slice(1)) || 1) - 1, false));
+  fit();
+  show((parseInt(location.hash.slice(1)) || 1) - 1, false);
+})();
+</script>
+</body>
+</html>
